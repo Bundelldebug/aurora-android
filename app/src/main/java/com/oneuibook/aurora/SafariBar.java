@@ -23,8 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Authentic iOS 26/27 & iPadOS 26 Apple Safari Liquid Glass Floating Bar:
- * - Phone Compact mode (default): detached '<' glass circle + floating address pill + detached '...' circle
+ * Liquid Glass Floating Bar:
+ * - Phone Compact mode (default): right-edge floating glass rail + floating bottom address pill
  * - Phone Bottom Classic / Top modes
  * - Foldable / Tablet Wide mode (>= 600dp): unified top floating glass toolbar + live horizontal tab strip
  * Smooth spring-driven edit expansion, tab swipe gestures, and anchor handoff for button-to-menu morphing.
@@ -44,6 +44,7 @@ final class SafariBar extends FrameLayout {
         void onQueryChanged(String query);
         void onEditModeChanged(boolean editing);
         void onSwipeTabDelta(int delta);
+        default void onOpenLibrary(RectF anchor) { onBookmarks(); }
         default void onSelectTabIndex(int index) {}
         default void onCloseTabIndex(int index) {}
         default void onNewTabInline() {}
@@ -56,11 +57,11 @@ final class SafariBar extends FrameLayout {
     private final AuroraGlass.Surface auxGlass = new AuroraGlass.Surface();
     private final AuroraGlass.Surface stripGlass = new AuroraGlass.Surface();
 
-    final RectF backBtn = new RectF(), pill = new RectF(), moreBtn = new RectF();
-    final RectF bottomToolbar = new RectF();
+    final RectF backBtn = new RectF(), moreBtn = new RectF();
+    final RectF rightTopBack = new RectF(), rightTopBook = new RectF(), rightBotCapsule = new RectF();
+    final RectF pill = new RectF(), bottomToolbar = new RectF();
     private final RectF wideLeftPill = new RectF(), wideRightPill = new RectF(), wideStripBg = new RectF();
     private final List<RectF> tabChipRects = new ArrayList<>();
-    private final RectF addTabChipRect = new RectF();
     private final List<String> tabTitles = new ArrayList<>();
     private int activeTabIdx = 0;
 
@@ -93,10 +94,11 @@ final class SafariBar extends FrameLayout {
     private final Paint chipFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private static final int T_NONE = 0, T_BACK = 1, T_PILL = 2, T_MORE = 3, T_TOOLBAR = 4,
-            T_WIDE_LEFT = 5, T_WIDE_RIGHT = 6, T_TAB_CHIP = 7, T_ADD_TAB = 8;
+            T_WIDE_LEFT = 5, T_WIDE_RIGHT = 6, T_TAB_CHIP = 7, T_RIGHT_BOOK = 8, T_RIGHT_BOT = 9;
     private int touch = T_NONE;
     private int touchedChip = -1;
     private boolean touchedChipClose;
+    private int touchedZoneSub;
     private float downX, downY, touchX, touchY;
     private boolean swipingPill;
     private long lastMoreTapMs;
@@ -205,7 +207,7 @@ final class SafariBar extends FrameLayout {
     /** Extra top clearance needed by content/WebView when Safari bar sits at top (wide/foldable/tablet or Top mode). */
     int topContentInsetPx() {
         int base = Ui.statusInset;
-        if (isWideLayout()) return base + Ui.dp(100);
+        if (isWideLayout()) return base + Ui.dp(tabTitles.size() > 1 ? 102 : 62);
         if (Ui.layoutMode == 2) return base + Ui.dp(62);
         return base;
     }
@@ -221,7 +223,7 @@ final class SafariBar extends FrameLayout {
         if (collapsedTarget && Ui.layoutMode != 2) return navDp + 40;
         if (Ui.layoutMode == 1) return navDp + 112; // Classic Bottom (pill + 5-icon bar)
         if (Ui.layoutMode == 2) return navDp + 66;  // Top address bar + bottom 5-icon bar
-        return navDp + 72;                          // Compact floating glass pill
+        return navDp + 72;                          // Side Rail + Floating Glass Pill
     }
 
     /** Edge-to-edge WebView behind the floating bottom bar (0 bottom cut-off margin!). */
@@ -237,27 +239,46 @@ final class SafariBar extends FrameLayout {
 
     RectF moreBtnAnchor() {
         layoutRects();
-        RectF src;
-        if (!moreBtn.isEmpty()) {
-            src = new RectF(moreBtn);
-        } else if (!wideRightPill.isEmpty()) {
+        if (!wideRightPill.isEmpty()) {
             float s = wideRightPill.height();
-            src = new RectF(wideRightPill.right - s, wideRightPill.top, wideRightPill.right, wideRightPill.bottom);
-        } else if (!bottomToolbar.isEmpty()) {
-            float s = bottomToolbar.height();
-            src = new RectF(bottomToolbar.right - s, bottomToolbar.top, bottomToolbar.right, bottomToolbar.bottom);
-        } else {
-            float sz = Ui.dpf(48);
-            src = new RectF(getWidth() - Ui.dpf(14) - sz, getHeight() - Ui.navInset - Ui.dpf(12) - sz,
-                    getWidth() - Ui.dpf(14), getHeight() - Ui.navInset - Ui.dpf(12));
+            return new RectF(wideRightPill.right - s, wideRightPill.top, wideRightPill.right, wideRightPill.bottom);
         }
-        return src;
+        if (!moreBtn.isEmpty()) {
+            return new RectF(moreBtn);
+        }
+        if (!bottomToolbar.isEmpty()) {
+            float s = bottomToolbar.height();
+            return new RectF(bottomToolbar.right - s, bottomToolbar.top, bottomToolbar.right, bottomToolbar.bottom);
+        }
+        float s = Math.max(Ui.dpf(44), pill.height());
+        if (domainText.isEmpty() && !pill.isEmpty()) {
+            return new RectF(pill.right - s, pill.top, pill.right, pill.bottom);
+        } else if (!pill.isEmpty()) {
+            return new RectF(pill.left, pill.top, pill.left + s, pill.bottom);
+        }
+        float sz = Ui.dpf(48);
+        return new RectF(getWidth() - Ui.dpf(14) - sz, getHeight() - Ui.navInset - Ui.dpf(12) - sz,
+                getWidth() - Ui.dpf(14), getHeight() - Ui.navInset - Ui.dpf(12));
     }
 
     RectF pageBtnAnchor() {
         layoutRects();
         float s = Math.max(Ui.dpf(40), pill.height());
         return new RectF(pill.left, pill.top, pill.left + s, pill.bottom);
+    }
+
+    RectF libraryBtnAnchor() {
+        layoutRects();
+        if (!rightTopBook.isEmpty()) return new RectF(rightTopBook);
+        if (!wideLeftPill.isEmpty()) {
+            return new RectF(wideLeftPill.centerX(), wideLeftPill.top, wideLeftPill.right, wideLeftPill.bottom);
+        }
+        return pageBtnAnchor();
+    }
+
+    RectF addressPillRect() {
+        layoutRects();
+        return new RectF(pill);
     }
 
     void updateTabList(List<TabManager.Tab> list, int activeIdx) {
@@ -353,19 +374,20 @@ final class SafariBar extends FrameLayout {
         if (W <= 0 || H <= 0) return;
 
         float pad = Ui.dpf(14);
-        float gap = Ui.dpf(9);
         float bottomY = H - Ui.navInset - Ui.dpf(12) - imeOffset;
         float k = collapse.value;
         float ep = Ui.clamp(editP.value, 0f, 1f);
 
         backBtn.setEmpty();
         moreBtn.setEmpty();
+        rightTopBack.setEmpty();
+        rightTopBook.setEmpty();
+        rightBotCapsule.setEmpty();
         bottomToolbar.setEmpty();
         wideLeftPill.setEmpty();
         wideRightPill.setEmpty();
         wideStripBg.setEmpty();
         tabChipRects.clear();
-        addTabChipRect.setEmpty();
 
         // ---- Foldable / Tablet Wide iPadOS 26 Safari Layout (>= 600dp) ----
         if (isWideLayout()) {
@@ -374,68 +396,70 @@ final class SafariBar extends FrameLayout {
             float sidePad = Ui.dpf(18);
 
             if (editing) {
-                float pW = Math.min(W - sidePad * 2f, Ui.dpf(640));
+                float pW = Math.min(W - sidePad * 2f, Ui.dpf(580));
                 pill.set((W - pW) / 2f, topY, (W + pW) / 2f, topY + barH);
                 return;
             }
 
-            float leftW = Ui.dpf(92);   // [< | >]
-            float rightW = Ui.dpf(136); // [Share | Tabs | ...]
+            float leftW = Ui.dpf(92);   // [< | 📖]
+            float rightW = Ui.dpf(132); // [+ | ❐ | •••]
             wideLeftPill.set(sidePad, topY, sidePad + leftW, topY + barH);
             wideRightPill.set(W - sidePad - rightW, topY, W - sidePad, topY + barH);
 
             float availW = wideRightPill.left - wideLeftPill.right - Ui.dpf(24);
-            float pW = Math.max(Ui.dpf(120), Math.min(availW, Ui.dpf(540)));
+            float pW = Math.max(Ui.dpf(140), Math.min(availW, Ui.dpf(540)));
             float centerX = (wideLeftPill.right + wideRightPill.left) / 2f;
             float pL = centerX - pW / 2f + swipeX.value * 0.5f;
             pL = Ui.clamp(pL, wideLeftPill.right + Ui.dpf(10), wideRightPill.left - Ui.dpf(10) - pW);
             pill.set(pL, topY, pL + pW, topY + barH);
 
-            // Live horizontal tab strip below the toolbar
-            float stripTop = topY + barH + Ui.dpf(8);
-            float stripH = Ui.dpf(34);
-            wideStripBg.set(sidePad, stripTop, W - sidePad, stripTop + stripH);
-
-            float plusSz = stripH;
-            addTabChipRect.set(wideStripBg.right - plusSz, stripTop, wideStripBg.right, stripTop + stripH);
-            float chipsAvail = addTabChipRect.left - wideStripBg.left - Ui.dpf(6);
-            int shown = Math.min(Math.max(1, tabTitles.size()), 7);
-            float chipGap = Ui.dpf(6);
-            float chipW = Math.min(Ui.dpf(190), (chipsAvail - chipGap * Math.max(0, shown - 1)) / shown);
-            float cx = wideStripBg.left;
-            for (int i = 0; i < shown; i++) {
-                tabChipRects.add(new RectF(cx, stripTop, cx + chipW, stripTop + stripH));
-                cx += chipW + chipGap;
+            // Dynamic live horizontal tab strip (only shown when 2+ tabs open, matching Video 2)
+            if (tabTitles.size() > 1) {
+                float stripTop = topY + barH + Ui.dpf(8);
+                float stripH = Ui.dpf(32);
+                wideStripBg.set(sidePad, stripTop, W - sidePad, stripTop + stripH);
+                int shown = Math.min(tabTitles.size(), 7);
+                float chipGap = Ui.dpf(7);
+                float chipW = (wideStripBg.width() - chipGap * Math.max(0, shown - 1)) / shown;
+                float cx = wideStripBg.left;
+                for (int i = 0; i < shown; i++) {
+                    tabChipRects.add(new RectF(cx, stripTop, cx + chipW, stripTop + stripH));
+                    cx += chipW + chipGap;
+                }
             }
             return;
         }
 
-        // ---- Phone Layouts ----
+        // ---- Phone / Compact Layouts ----
         if (Ui.layoutMode == 0) {
-            // iOS 26 Safari Compact Layout: [<]  [  domain.com  ↻ ]  [...]
-            float btnSz = Ui.dpf(50);
-            float fullH = Ui.dpf(50);
+            // Video 1 iOS 26 Side-Rail + Floating Bottom Pill
+            float railR = W - Ui.dpf(10);
+            float railW = Ui.dpf(44);
+            float railL = railR - railW;
+            float fullH = Ui.dpf(48);
             float minH = Ui.dpf(30);
             float h = Ui.lerp(fullH, minH, k);
-            float bY = Ui.lerp(bottomY, H - Ui.navInset - Ui.dpf(6), k);
+            float bY = Ui.lerp(bottomY, H - Ui.navInset - Ui.dpf(8), k);
             float top = bY - h;
 
-            float expLeft = Ui.lerp(pad + btnSz + gap, pad, ep);
-            float expRight = Ui.lerp(W - pad - btnSz - gap, W - pad, ep);
-            float minW = Math.min(W * 0.44f, Ui.dpf(178));
-            float pL = Ui.lerp(expLeft, (W - minW) / 2f, k) + swipeX.value;
+            float vis = 1f - ep;
+            if (vis > 0.12f) {
+                float growBack = Ui.dpf(2.5f) * pressBack.value;
+                float growBot = Ui.dpf(2f) * pressMore.value;
+                float topStart = Math.max(Ui.statusInset, Ui.dp(18)) + Ui.dpf(12);
+                rightTopBack.set(railL - growBack, topStart - growBack, railR + growBack, topStart + railW + growBack);
+                float bookTop = rightTopBack.bottom + Ui.dpf(10);
+                rightTopBook.set(railL, bookTop, railR, bookTop + railW);
+
+                float capH = Ui.dpf(92);
+                rightBotCapsule.set(railL - growBot, bY - capH - growBot, railR + growBot, bY + growBot);
+            }
+
+            float expRight = Ui.lerp(railL - Ui.dpf(10), W - pad, ep);
+            float minW = Math.min(W * 0.42f, Ui.dpf(152));
+            float pL = Ui.lerp(pad, (W - minW) / 2f, k) + swipeX.value;
             float pR = Ui.lerp(expRight, (W + minW) / 2f, k) + swipeX.value;
             pill.set(pL, top, pR, bY);
-
-            float vis = (1f - k) * (1f - ep);
-            if (vis > 0.15f) {
-                float growL = Ui.dpf(3.5f) * pressBack.value;
-                float growR = Ui.dpf(3.5f) * pressMore.value;
-                float bs = btnSz * Ui.lerp(0.65f, 1f, vis);
-                float cy = top + h / 2f;
-                backBtn.set(pad - growL, cy - bs / 2f - growL, pad + bs + growL, cy + bs / 2f + growL);
-                moreBtn.set(W - pad - bs - growR, cy - bs / 2f - growR, W - pad + growR, cy + bs / 2f + growR);
-            }
         } else if (Ui.layoutMode == 1) {
             // Classic Bottom Layout
             if (editing) {
@@ -510,12 +534,11 @@ final class SafariBar extends FrameLayout {
                 float hw = wideLeftPill.width() / 2f;
                 Icons.draw(c, Icons.BACK, wideLeftPill.left + hw * 0.5f, wideLeftPill.centerY(), Ui.dpf(18),
                         Ui.alpha(canBack ? fg : fg2, canBack ? 1f : 0.42f));
-                Icons.draw(c, Icons.FORWARD, wideLeftPill.left + hw * 1.5f, wideLeftPill.centerY(), Ui.dpf(18),
-                        Ui.alpha(canForward ? fg : fg2, canForward ? 1f : 0.42f));
+                Icons.draw(c, Icons.BOOKMARK, wideLeftPill.left + hw * 1.5f, wideLeftPill.centerY(), Ui.dpf(18), fg);
             }
             if (!wideRightPill.isEmpty()) {
                 float sw = wideRightPill.width() / 3f;
-                Icons.draw(c, Icons.SHARE, wideRightPill.left + sw * 0.5f, wideRightPill.centerY(), Ui.dpf(18), fg);
+                Icons.draw(c, Icons.PLUS, wideRightPill.left + sw * 0.5f, wideRightPill.centerY(), Ui.dpf(18), fg);
                 Icons.draw(c, Icons.TABS, wideRightPill.left + sw * 1.5f, wideRightPill.centerY(), Ui.dpf(18), fg);
                 if (!moreHidden) {
                     Icons.draw(c, Icons.MORE, wideRightPill.left + sw * 2.5f, wideRightPill.centerY(), Ui.dpf(18), fg);
@@ -537,7 +560,11 @@ final class SafariBar extends FrameLayout {
         mainGlass.smoothK = Ui.dpf(10) * pressPill.value;
 
         boolean drawMoreShape = !moreBtn.isEmpty() && !moreHidden;
-        if (!backBtn.isEmpty() && drawMoreShape) {
+        if (!rightTopBack.isEmpty() && !rightTopBook.isEmpty()) {
+            mainGlass.shapes(pill, pill.height() / 2f,
+                    rightTopBack, rightTopBack.height() / 2f,
+                    rightTopBook, rightTopBook.height() / 2f);
+        } else if (!backBtn.isEmpty() && drawMoreShape) {
             mainGlass.shapes(pill, pill.height() / 2f, backBtn, backBtn.height() / 2f, moreBtn, moreBtn.height() / 2f);
         } else if (!backBtn.isEmpty()) {
             mainGlass.shapes(pill, pill.height() / 2f, backBtn, backBtn.height() / 2f, null, 0);
@@ -547,8 +574,26 @@ final class SafariBar extends FrameLayout {
         mainGlass.alpha = 1f;
         mainGlass.draw(c, this, backdrop);
 
-        // 3. Secondary floating glass toolbar (Bottom Classic / Top modes)
-        if (!bottomToolbar.isEmpty() && bottomToolbar.top < getHeight()) {
+        // 3. Secondary floating glass surface (Right-Edge +/Tabs Capsule or Bottom Classic / Top 5-icon toolbar)
+        float railAlpha = 1f - ep;
+        if (!rightBotCapsule.isEmpty() && railAlpha > 0.12f) {
+            auxGlass.tint = Ui.barTint();
+            auxGlass.blurDp = Ui.barBlur();
+            auxGlass.strokeColor = Ui.glassStroke();
+            auxGlass.shapes(rightBotCapsule, rightBotCapsule.width() / 2f, null, 0, null, 0);
+            auxGlass.alpha = railAlpha;
+            auxGlass.draw(c, this, backdrop);
+            Icons.draw(c, Icons.PLUS, rightBotCapsule.centerX(), rightBotCapsule.top + rightBotCapsule.height() * 0.27f,
+                    Ui.dpf(19), Ui.alpha(fg, railAlpha));
+            Icons.draw(c, Icons.TABS, rightBotCapsule.centerX(), rightBotCapsule.top + rightBotCapsule.height() * 0.73f,
+                    Ui.dpf(18.5f), Ui.alpha(fg, railAlpha));
+            if (tabCount > 1) {
+                badgePaint.setColor(Ui.alpha(Ui.activeAccent(), railAlpha));
+                c.drawText(String.valueOf(Math.min(99, tabCount)),
+                        rightBotCapsule.centerX() - Ui.dpf(1.5f),
+                        rightBotCapsule.top + rightBotCapsule.height() * 0.73f + Ui.dpf(4.5f), badgePaint);
+            }
+        } else if (!bottomToolbar.isEmpty() && bottomToolbar.top < getHeight()) {
             auxGlass.tint = Ui.barTint();
             auxGlass.blurDp = Ui.barBlur();
             auxGlass.strokeColor = Ui.glassStroke();
@@ -558,7 +603,13 @@ final class SafariBar extends FrameLayout {
             drawFiveIconToolbar(c, fg, fg2, 1f - k);
         }
 
-        // 4. Compact mode side icons (< and ...)
+        // 4. Right Top Rail icons (< and 📖) + legacy side icons
+        if (!rightTopBack.isEmpty() && railAlpha > 0.12f) {
+            Icons.draw(c, Icons.BACK, rightTopBack.centerX(), rightTopBack.centerY(), Ui.dpf(18.5f),
+                    Ui.alpha(canBack ? fg : fg2, (canBack ? 1f : 0.45f) * railAlpha));
+            Icons.draw(c, Icons.BOOKMARK, rightTopBook.centerX(), rightTopBook.centerY(), Ui.dpf(18f),
+                    Ui.alpha(fg, railAlpha));
+        }
         float sideAlpha = (1f - k) * (1f - ep);
         if (!backBtn.isEmpty() && sideAlpha > 0.12f) {
             Icons.draw(c, Icons.BACK, backBtn.centerX(), backBtn.centerY(), Ui.dpf(20),
@@ -581,38 +632,28 @@ final class SafariBar extends FrameLayout {
             boolean active = (i == activeTabIdx);
             chipFillPaint.setStyle(Paint.Style.FILL);
             chipFillPaint.setColor(active
-                    ? (Ui.isDarkSurface() ? 0xCC282D3B : 0xEBFFFFFF)
-                    : (Ui.isDarkSurface() ? 0x661C1F2A : 0x80FFFFFF));
+                    ? (Ui.isDarkSurface() ? 0xD02A2F3D : 0xEBFFFFFF)
+                    : (Ui.isDarkSurface() ? 0x521C1F2A : 0x70FFFFFF));
             c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, chipFillPaint);
 
             chipFillPaint.setStyle(Paint.Style.STROKE);
-            chipFillPaint.setStrokeWidth(Math.max(1f, Ui.dpf(active ? 1.1f : 0.6f)));
-            chipFillPaint.setColor(active ? Ui.alpha(Ui.activeAccent(), 0.55f) : Ui.glassStroke());
+            chipFillPaint.setStrokeWidth(Math.max(1f, Ui.dpf(active ? 1.0f : 0.6f)));
+            chipFillPaint.setColor(active ? Ui.alpha(Ui.activeAccent(), 0.48f) : Ui.glassStroke());
             c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, chipFillPaint);
 
-            String title = i < tabTitles.size() ? tabTitles.get(i) : "탭";
+            String title = i < tabTitles.size() ? tabTitles.get(i) : "시작 페이지";
+            boolean showClose = active && tabTitles.size() > 1;
             chipPaint.setTypeface(active ? Ui.semibold : Ui.regular);
             chipPaint.setColor(active ? fg : fg2);
-            chipPaint.setTextAlign(Paint.Align.LEFT);
-            boolean showClose = tabTitles.size() > 1 || active;
-            float maxW = Math.max(Ui.dpf(24), r.width() - Ui.dpf(showClose ? 34 : 18));
+            chipPaint.setTextAlign(Paint.Align.CENTER);
+            float maxW = Math.max(Ui.dpf(24), r.width() - Ui.dpf(showClose ? 44 : 20));
             CharSequence ell = TextUtils.ellipsize(title, chipPaint, maxW, TextUtils.TruncateAt.END);
             float ty = r.centerY() - (fm.ascent + fm.descent) / 2f;
-            c.drawText(ell, 0, ell.length(), r.left + Ui.dpf(12), ty, chipPaint);
+            c.drawText(ell, 0, ell.length(), r.centerX() - (showClose ? Ui.dpf(6) : 0f), ty, chipPaint);
 
-            if (showClose && tabTitles.size() > 1) {
+            if (showClose) {
                 Icons.draw(c, Icons.CLOSE, r.right - Ui.dpf(14), r.centerY(), Ui.dpf(9.5f), fg2);
             }
-        }
-        if (!addTabChipRect.isEmpty()) {
-            chipFillPaint.setStyle(Paint.Style.FILL);
-            chipFillPaint.setColor(Ui.isDarkSurface() ? 0x881E212C : 0xB8FFFFFF);
-            c.drawRoundRect(addTabChipRect, addTabChipRect.height() / 2f, addTabChipRect.height() / 2f, chipFillPaint);
-            chipFillPaint.setStyle(Paint.Style.STROKE);
-            chipFillPaint.setStrokeWidth(Math.max(1f, Ui.dpf(0.6f)));
-            chipFillPaint.setColor(Ui.glassStroke());
-            c.drawRoundRect(addTabChipRect, addTabChipRect.height() / 2f, addTabChipRect.height() / 2f, chipFillPaint);
-            Icons.draw(c, Icons.PLUS, addTabChipRect.centerX(), addTabChipRect.centerY(), Ui.dpf(14), fg);
         }
     }
 
@@ -635,11 +676,15 @@ final class SafariBar extends FrameLayout {
         float fullA = 1f - k;
         if (fullA > 0.15f) {
             int leftIcon = Ui.privateTheme ? Icons.PRIVATE
-                    : (pageTranslated ? Icons.TRANSLATE : (vpnSite ? Icons.VPN : (domainText.isEmpty() ? Icons.SEARCH : Icons.PAGE_MENU)));
+                    : (pageTranslated ? Icons.TRANSLATE : (vpnSite ? Icons.VPN : (domainText.isEmpty() ? Icons.SEARCH : Icons.MENU_LINES)));
             int leftCol = (Ui.privateTheme || pageTranslated) ? Ui.activeAccent() : (vpnSite ? 0xFF34C759 : fg2);
-            Icons.draw(c, leftIcon, pill.left + Ui.dpf(22), pill.centerY(), Ui.dpf(17), Ui.alpha(leftCol, fullA));
+            Icons.draw(c, leftIcon, pill.left + Ui.dpf(22), pill.centerY(), Ui.dpf(16.5f), Ui.alpha(leftCol, fullA));
             if (!domainText.isEmpty()) {
                 Icons.draw(c, loading ? Icons.CLOSE : Icons.RELOAD, pill.right - Ui.dpf(22), pill.centerY(), Ui.dpf(16.5f), Ui.alpha(fg2, fullA));
+            } else if (!isWideLayout() && !moreHidden) {
+                Icons.draw(c, Icons.MORE, pill.right - Ui.dpf(22), pill.centerY(), Ui.dpf(16.5f), Ui.alpha(fg2, fullA));
+            } else if (isWideLayout()) {
+                Icons.draw(c, Icons.MIC, pill.right - Ui.dpf(22), pill.centerY(), Ui.dpf(15.5f), Ui.alpha(fg2, fullA));
             }
         }
 
@@ -711,16 +756,12 @@ final class SafariBar extends FrameLayout {
                         pressMore.to(1f);
                         return true;
                     }
-                    if (!addTabChipRect.isEmpty() && hit(addTabChipRect, x, y)) {
-                        touch = T_ADD_TAB;
-                        return true;
-                    }
                     for (int i = 0; i < tabChipRects.size(); i++) {
                         RectF r = tabChipRects.get(i);
                         if (r.contains(x, y)) {
                             touch = T_TAB_CHIP;
                             touchedChip = i;
-                            touchedChipClose = tabTitles.size() > 1 && x > r.right - Ui.dpf(26);
+                            touchedChipClose = (i == activeTabIdx) && tabTitles.size() > 1 && x > r.right - Ui.dpf(28);
                             return true;
                         }
                     }
@@ -731,6 +772,22 @@ final class SafariBar extends FrameLayout {
                     }
                     touch = T_NONE;
                     return false;
+                }
+                if (!rightTopBack.isEmpty() && hit(rightTopBack, x, y)) {
+                    touch = T_BACK;
+                    pressBack.to(1f);
+                    postDelayed(backLongPressRun, 420);
+                    return true;
+                }
+                if (!rightTopBook.isEmpty() && hit(rightTopBook, x, y)) {
+                    touch = T_RIGHT_BOOK;
+                    return true;
+                }
+                if (!rightBotCapsule.isEmpty() && hit(rightBotCapsule, x, y)) {
+                    touch = T_RIGHT_BOT;
+                    touchedZoneSub = y < rightBotCapsule.centerY() ? 0 : 1;
+                    pressMore.to(1f);
+                    return true;
                 }
                 if (!backBtn.isEmpty() && hit(backBtn, x, y)) {
                     touch = T_BACK;
@@ -783,14 +840,17 @@ final class SafariBar extends FrameLayout {
 
                 if (t == T_WIDE_LEFT && listener != null) {
                     if (x < wideLeftPill.centerX()) listener.onBack();
-                    else listener.onForward();
+                    else listener.onOpenLibrary(libraryBtnAnchor());
                 } else if (t == T_WIDE_RIGHT && listener != null) {
                     int seg = Math.max(0, Math.min(2, (int) ((x - wideRightPill.left) / (wideRightPill.width() / 3f))));
-                    if (seg == 0) listener.onShare();
+                    if (seg == 0) listener.onNewTabInline();
                     else if (seg == 1) listener.onOpenTabs();
                     else listener.onMoreMenu(moreBtnAnchor());
-                } else if (t == T_ADD_TAB && listener != null) {
-                    listener.onNewTabInline();
+                } else if (t == T_RIGHT_BOOK && listener != null) {
+                    listener.onOpenLibrary(libraryBtnAnchor());
+                } else if (t == T_RIGHT_BOT && listener != null) {
+                    if (touchedZoneSub == 0) listener.onNewTabInline();
+                    else listener.onOpenTabs();
                 } else if (t == T_TAB_CHIP && listener != null && touchedChip >= 0) {
                     if (touchedChipClose) listener.onCloseTabIndex(touchedChip);
                     else listener.onSelectTabIndex(touchedChip);
@@ -810,7 +870,7 @@ final class SafariBar extends FrameLayout {
                     if (idx == 0) listener.onBack();
                     else if (idx == 1) listener.onForward();
                     else if (idx == 2) listener.onShare();
-                    else if (idx == 3) listener.onBookmarks();
+                    else if (idx == 3) listener.onOpenLibrary(bottomToolbar);
                     else listener.onOpenTabs();
                 } else if (t == T_PILL) {
                     float dx = x - downX;
@@ -823,6 +883,8 @@ final class SafariBar extends FrameLayout {
                         if (listener != null) listener.onPageMenu(pageBtnAnchor());
                     } else if (!domainText.isEmpty() && x > pill.right - Ui.dpf(40)) {
                         if (listener != null) listener.onReloadOrStop();
+                    } else if (domainText.isEmpty() && !isWideLayout() && x > pill.right - Ui.dpf(40)) {
+                        if (listener != null) listener.onMoreMenu(moreBtnAnchor());
                     } else {
                         setEditing(true);
                     }

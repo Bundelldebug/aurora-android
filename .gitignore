@@ -1,6 +1,10 @@
 build/
 dist/
 tests/ui/output/
+tests/ui/.cache/
 tests/classes/
 *.apk
-keystore.jks
+*.jks
+*.keystore
+*.mp4
+toolchain.path

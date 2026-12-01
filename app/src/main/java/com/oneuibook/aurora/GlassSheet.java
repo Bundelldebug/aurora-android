@@ -28,7 +28,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Authentic iOS 26 / iPadOS 26 Safari Liquid Glass Morphing Popover & Sheets:
+ * Liquid Glass Morphing Popover & Sheets:
  * - Prism-grade button-to-popover morph animation: the '...' glass circle grows seamlessly into the menu
  *   and shrinks back into the exact button rect on dismiss (zero abrupt jump or stock AlertDialog chrome).
  * - Responsive wide-screen (foldable/tablet) 372dp anchored popover layout.
@@ -51,6 +51,7 @@ final class GlassSheet extends FrameLayout {
     private boolean open;
     private boolean closing;
     private boolean hasAnchor;
+    private boolean wideLibraryMode;
     private int anchorIcon = Icons.MORE;
     private Runnable onRestoreSource;
 
@@ -167,7 +168,7 @@ final class GlassSheet extends FrameLayout {
         if (W <= 0 || H <= 0) return;
         boolean wide = (W / Ui.density) >= 600f;
         int cardW = wide
-                ? Math.min(Ui.dp(376), W - Ui.dp(36))
+                ? Math.min(Ui.dp(wideLibraryMode ? 440 : 376), W - Ui.dp(36))
                 : Math.min(W - Ui.dp(24), Ui.dp(410));
         int maxH = Math.max(Ui.dp(180), H - Ui.statusInset - Ui.navInset - Ui.dp(wide ? 124 : 52));
         scroll.measure(
@@ -253,8 +254,8 @@ final class GlassSheet extends FrameLayout {
 
     @Override protected void dispatchDraw(Canvas c) {
         float v = Ui.clamp(morph.value, 0f, 1f);
-        // Subtle dim scrim behind popover
-        int scrimAlpha = Math.round(0x3A * v);
+        // Dim scrim behind popover for crisp readability
+        int scrimAlpha = Math.round(0x48 * v);
         if (scrimAlpha > 0) c.drawColor(Color.argb(scrimAlpha, 0, 0, 0));
 
         if (!cur.isEmpty() && cur.width() > 2f && cur.height() > 2f) {
@@ -298,12 +299,13 @@ final class GlassSheet extends FrameLayout {
         return true;
     }
 
-    // ---- 1. iOS 26 Safari '...' Popover Menu ----
+    // ---- 1. iOS 26 Safari Popover Menu (Video 1 v1_4s left-icon layout) ----
     void showMainMenu(MainActivity act) {
         showMainMenu(act, null, Icons.MORE, null);
     }
 
     void showMainMenu(MainActivity act, RectF fromAnchor, int iconId, Runnable restoreSource) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         TabManager.Tab tab = act.tabs.activeTab();
@@ -311,26 +313,27 @@ final class GlassSheet extends FrameLayout {
         String curDomain = onPage ? BrowserStore.domainOf(tab.url) : "";
         boolean vpnOn = SecurityGuard.isVpnActive(c);
 
-        // Top 4 circular-pill quick actions
-        LinearLayout quick = new LinearLayout(c);
-        quick.setOrientation(LinearLayout.HORIZONTAL);
-        quick.addView(quickTile(c, Icons.TABS, "탭 (" + act.tabs.activeList().size() + ")", v -> { dismiss(); act.showTabOverview(true); }));
-        quick.addView(quickTile(c, Icons.BOOKMARK, "북마크", v -> showLibrarySheet(act, 0)));
-        quick.addView(quickTile(c, Icons.SHARE, "공유", v -> { dismiss(); act.shareCurrentPage(); }));
-        quick.addView(quickTile(c, Icons.PRIVATE, act.tabs.privateMode ? "일반" : "비밀", v -> {
-            dismiss();
-            act.tabs.selectTab(!act.tabs.privateMode, 0);
-        }));
-        content.addView(quick, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        content.addView(spacer(c, 10));
+        if (!onPage) {
+            // Quick 4 action pills on Start Page
+            LinearLayout quick = new LinearLayout(c);
+            quick.setOrientation(LinearLayout.HORIZONTAL);
+            quick.addView(quickTile(c, Icons.TABS, "탭 (" + act.tabs.activeList().size() + ")", v -> { dismiss(); act.showTabOverview(true); }));
+            quick.addView(quickTile(c, Icons.BOOKMARK, "북마크", v -> showLibrarySheet(act, 0, fromAnchor)));
+            quick.addView(quickTile(c, Icons.PRIVATE, act.tabs.privateMode ? "일반" : "비밀", v -> {
+                dismiss();
+                act.tabs.selectTab(!act.tabs.privateMode, 0);
+            }));
+            quick.addView(quickTile(c, Icons.EDIT, "배경", v -> showStartPageEditSheet(act)));
+            content.addView(quick, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            content.addView(spacer(c, 10));
+        }
 
-        LinearLayout grp = groupBox(c);
         if (onPage) {
-            // Google Translate built-in webpage translation
-            grp.addView(iosMenuRow(c,
-                    tab.translated ? "원문으로 보기" : "웹페이지 번역",
+            LinearLayout pageActGrp = groupBox(c);
+            pageActGrp.addView(iosMenuRow(c,
+                    tab.translated ? "원문으로 보기" : PageTranslator.labelFor(Ui.translateLang) + "(으)로 번역",
                     Icons.TRANSLATE,
-                    tab.translated ? PageTranslator.labelFor(Ui.translateLang) : "Google",
+                    tab.translated ? "원문" : null,
                     v -> {
                         if (tab.translated) {
                             dismiss();
@@ -339,57 +342,68 @@ final class GlassSheet extends FrameLayout {
                             showTranslateSheet(act);
                         }
                     }));
-            grp.addView(div(c));
-
-            // One-tap per-site NordVPN routing toggle for current domain
-            if (!curDomain.isEmpty()) {
-                boolean routed = BrowserStore.hasVpnDomain(curDomain);
-                grp.addView(toggleRow(c, curDomain + "에 " + SecurityGuard.vpnLabel(Ui.vpnProvider) + " 적용", routed, on -> {
-                    if (on) BrowserStore.addVpnDomain(c, curDomain);
-                    else BrowserStore.removeVpnDomain(c, curDomain);
-                    act.tabs.activeTab();
-                    act.safariBar.updateState(tab, act.tabs.canGoBack(), act.tabs.canGoForward(), act.tabs.activeList().size());
-                    if (on && !SecurityGuard.isVpnActive(c)) {
-                        showVpnGateSheet(act, tab, tab.url, curDomain);
-                    }
-                }));
-                grp.addView(div(c));
-            }
-
+            pageActGrp.addView(div(c));
+            pageActGrp.addView(iosMenuRow(c, "공유", Icons.SHARE, null, v -> { dismiss(); act.shareCurrentPage(); }));
+            pageActGrp.addView(div(c));
             boolean bm = BrowserStore.isBookmarked(tab.url);
-            grp.addView(iosMenuRow(c, bm ? "즐겨찾기에서 제거" : "즐겨찾기에 추가", Icons.STAR, null, v -> {
+            pageActGrp.addView(iosMenuRow(c, bm ? "북마크에서 제거" : "북마크에 추가", Icons.STAR, null, v -> {
                 BrowserStore.addOrToggleBookmark(c, tab.title, tab.url);
-                Toast.makeText(c, bm ? "즐겨찾기에서 제거됨" : "즐겨찾기에 추가됨", Toast.LENGTH_SHORT).show();
+                Toast.makeText(c, bm ? "북마크에서 제거됨" : "북마크에 추가됨", Toast.LENGTH_SHORT).show();
                 dismiss();
             }));
-            grp.addView(div(c));
-            grp.addView(iosMenuRow(c, "읽기 목록에 추가", Icons.BOOKMARK, null, v -> {
+            pageActGrp.addView(div(c));
+            pageActGrp.addView(iosMenuRow(c, "읽기 목록에 추가", Icons.GLASSES, null, v -> {
                 BrowserStore.addReadingList(c, tab.title, tab.url);
                 Toast.makeText(c, "읽기 목록에 추가됨", Toast.LENGTH_SHORT).show();
                 dismiss();
             }));
-            grp.addView(div(c));
-            grp.addView(iosMenuRow(c, "홈 화면에 추가", Icons.PWA, "웹 앱", v -> {
+            content.addView(pageActGrp);
+            content.addView(spacer(c, 10));
+
+            LinearLayout toolsGrp = groupBox(c);
+            toolsGrp.addView(iosMenuRow(c, "페이지에서 찾기", Icons.FIND, null, v -> { dismiss(); act.openFindBar(); }));
+            toolsGrp.addView(div(c));
+            toolsGrp.addView(zoomStepperRow(c, act));
+            toolsGrp.addView(div(c));
+            toolsGrp.addView(iosMenuRow(c, "방해 요소 가리기", Icons.DISTRACTION, null, v -> {
                 dismiss();
-                WebAppInstaller.installFromTab(act, tab, act::refreshStartPage);
+                act.toggleHideDistractions();
             }));
-            grp.addView(div(c));
-            grp.addView(iosMenuRow(c, tab.desktopMode ? "모바일 웹사이트 요청" : "데스크탑 웹사이트 요청", Icons.DESKTOP, null, v -> {
-                dismiss();
-                act.tabs.toggleDesktopMode(tab);
-            }));
-            grp.addView(div(c));
-            grp.addView(iosMenuRow(c, tab.readerMode ? "리더 보기 끄기" : "리더 보기", Icons.READER, null, v -> {
+            toolsGrp.addView(div(c));
+            toolsGrp.addView(iosMenuRow(c, tab.readerMode ? "리더 보기 끄기" : "리더 보기", Icons.READER, null, v -> {
                 dismiss();
                 act.tabs.toggleReaderMode(tab);
             }));
-            grp.addView(div(c));
-            grp.addView(iosMenuRow(c, "페이지에서 찾기", Icons.FIND, null, v -> { dismiss(); act.openFindBar(); }));
+            toolsGrp.addView(div(c));
+            toolsGrp.addView(iosMenuRow(c, tab.desktopMode ? "모바일 웹사이트 요청" : "데스크탑 웹사이트 요청", Icons.DESKTOP, null, v -> {
+                dismiss();
+                act.tabs.toggleDesktopMode(tab);
+            }));
+            toolsGrp.addView(div(c));
+            toolsGrp.addView(iosMenuRow(c, "홈 화면에 추가", Icons.PWA, "웹 앱", v -> {
+                dismiss();
+                WebAppInstaller.installFromTab(act, tab, act::refreshStartPage);
+            }));
+            content.addView(toolsGrp);
+            content.addView(spacer(c, 10));
+        }
+
+        LinearLayout grp = groupBox(c);
+        if (onPage && !curDomain.isEmpty()) {
+            boolean routed = BrowserStore.hasVpnDomain(curDomain);
+            grp.addView(toggleRow(c, curDomain + " VPN", routed, on -> {
+                if (on) BrowserStore.addVpnDomain(c, curDomain);
+                else BrowserStore.removeVpnDomain(c, curDomain);
+                act.safariBar.updateState(tab, act.tabs.canGoBack(), act.tabs.canGoForward(), act.tabs.activeList().size());
+                if (on && !SecurityGuard.isVpnActive(c)) {
+                    showVpnGateSheet(act, tab, tab.url, curDomain);
+                }
+            }));
             grp.addView(div(c));
         }
 
         String vpnBadge = SecurityGuard.vpnLabel(Ui.vpnProvider) + (vpnOn ? " · 연결됨" : "");
-        grp.addView(iosMenuRow(c, "보안 및 VPN", Icons.VPN, vpnBadge, v -> showSecurityVpnSheet(act)));
+        grp.addView(iosMenuRow(c, "개인정보 보호 및 VPN", Icons.VPN, vpnBadge, v -> showSecurityVpnSheet(act)));
         grp.addView(div(c));
         grp.addView(iosMenuRow(c, "확장 프로그램", Icons.PUZZLE,
                 ExtensionManager.installed.isEmpty() ? null : String.valueOf(ExtensionManager.installed.size()),
@@ -402,8 +416,49 @@ final class GlassSheet extends FrameLayout {
         showBuilt(fromAnchor, iconId, restoreSource);
     }
 
+    private View zoomStepperRow(Context c, MainActivity act) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(15), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+
+        View ic = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.draw(canvas, Icons.ZOOM, getWidth() / 2f, getHeight() / 2f, Ui.dpf(18), Ui.text());
+            }
+        };
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+        TextView lbl = Ui.text(c, "페이지 확대/축소", 14.5f, Ui.regular, Ui.text());
+        lbl.setPadding(Ui.dp(12), 0, Ui.dp(8), 0);
+        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView pctTv = Ui.text(c, BrowserStore.pageZoomPercent + "%", 13f, Ui.semibold, Ui.text2());
+        TextView minus = Ui.text(c, "가", 12.5f, Ui.semibold, Ui.text());
+        minus.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(4));
+        minus.setBackground(Ui.round(Ui.alpha(Ui.text(), 0.08f), 100));
+        minus.setOnClickListener(v -> {
+            act.applyPageZoom(BrowserStore.pageZoomPercent - 10);
+            pctTv.setText(BrowserStore.pageZoomPercent + "%");
+        });
+        row.addView(minus);
+
+        pctTv.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+        row.addView(pctTv);
+
+        TextView plus = Ui.text(c, "가", 15.5f, Ui.bold, Ui.text());
+        plus.setPadding(Ui.dp(10), Ui.dp(3), Ui.dp(10), Ui.dp(3));
+        plus.setBackground(Ui.round(Ui.alpha(Ui.text(), 0.08f), 100));
+        plus.setOnClickListener(v -> {
+            act.applyPageZoom(BrowserStore.pageZoomPercent + 10);
+            pctTv.setText(BrowserStore.pageZoomPercent + "%");
+        });
+        row.addView(plus);
+        return row;
+    }
+
     // ---- 2. Granular Google Translate Sheet (Per-site Never Translate, Per-language Always Translate, Target Picker) ----
     void showTranslateSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         TabManager.Tab tab = act.tabs.activeTab();
@@ -531,6 +586,7 @@ final class GlassSheet extends FrameLayout {
 
     // ---- 2b. Start Page Customization Sheet (Background Image & Sections) ----
     void showStartPageEditSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         content.addView(sheetHeader(c, "시작 페이지 사용자화", "배경 및 표시 섹션"));
@@ -622,6 +678,7 @@ final class GlassSheet extends FrameLayout {
 
     // ---- 3. Security Shield & Per-Site VPN (NordVPN default) Sheet ----
     void showSecurityVpnSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         boolean vpnOn = SecurityGuard.isVpnActive(c);
@@ -858,6 +915,7 @@ final class GlassSheet extends FrameLayout {
 
     // ---- 7. Chrome Extensions Sheet ----
     void showExtensionsSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         ExtensionManager.loadAll(c);
@@ -974,53 +1032,195 @@ final class GlassSheet extends FrameLayout {
         showBuilt(null, Icons.PUZZLE, null);
     }
 
-    // ---- 8. Bookmarks / Reading List / History Sheet ----
+    // ---- 8. Redesigned Safari Library Popover (Video 1 & Video 2 Carousel + 3-Icon Pill) ----
     void showLibrarySheet(MainActivity act, int section) {
+        showLibrarySheet(act, section, null);
+    }
+
+    void showLibrarySheet(MainActivity act, int section, RectF fromAnchor) {
+        wideLibraryMode = true;
         content.removeAllViews();
         Context c = getContext();
-        String[] tabs = {"즐겨찾기", "읽기 목록", "방문 기록"};
-        content.addView(sheetHeader(c, tabs[section], null));
 
+        // Top row: "최근 저장된 항목 >" + circular [x] close button
+        LinearLayout topHdr = new LinearLayout(c);
+        topHdr.setOrientation(LinearLayout.HORIZONTAL);
+        topHdr.setGravity(Gravity.CENTER_VERTICAL);
+        topHdr.setPadding(Ui.dp(4), Ui.dp(2), Ui.dp(2), Ui.dp(10));
+        TextView recTitle = Ui.text(c, "최근 저장된 항목", 15f, Ui.bold, Ui.text());
+        topHdr.addView(recTitle);
+        View chev = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.draw(canvas, Icons.CHEVRON_RIGHT, getWidth() / 2f, getHeight() / 2f, Ui.dpf(12), Ui.text2());
+            }
+        };
+        topHdr.addView(chev, new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
+        topHdr.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        FrameLayout closeCircle = new FrameLayout(c);
+        closeCircle.setBackground(Ui.roundStroke(Ui.alpha(Ui.text(), Ui.isDarkSurface() ? 0.14f : 0.08f), Ui.glassStroke(), 0.6f, 100));
+        View closeIc = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.draw(canvas, Icons.CLOSE, getWidth() / 2f, getHeight() / 2f, Ui.dpf(13), Ui.text());
+            }
+        };
+        closeCircle.addView(closeIc, new FrameLayout.LayoutParams(Ui.dp(28), Ui.dp(28), Gravity.CENTER));
+        closeCircle.setOnClickListener(v -> dismiss());
+        topHdr.addView(closeCircle, new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30)));
+        content.addView(topHdr);
+
+        // Horizontal carousel of recent saved cards (Reading List + Bookmarks)
+        List<BrowserStore.Bookmark> recentSaved = new ArrayList<>();
+        for (BrowserStore.Bookmark r : BrowserStore.readingList) {
+            recentSaved.add(r);
+            if (recentSaved.size() >= 6) break;
+        }
+        for (BrowserStore.Bookmark b : BrowserStore.bookmarks) {
+            boolean dup = false;
+            for (BrowserStore.Bookmark ex : recentSaved) {
+                if (b.url.equals(ex.url)) { dup = true; break; }
+            }
+            if (!dup) recentSaved.add(b);
+            if (recentSaved.size() >= 6) break;
+        }
+        if (!recentSaved.isEmpty()) {
+            android.widget.HorizontalScrollView carScroll = new android.widget.HorizontalScrollView(c);
+            carScroll.setHorizontalScrollBarEnabled(false);
+            carScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            LinearLayout carRow = new LinearLayout(c);
+            carRow.setOrientation(LinearLayout.HORIZONTAL);
+            carRow.setPadding(Ui.dp(2), 0, Ui.dp(2), Ui.dp(12));
+            for (int i = 0; i < recentSaved.size(); i++) {
+                final BrowserStore.Bookmark item = recentSaved.get(i);
+                final boolean isReading = i < BrowserStore.readingList.size();
+                LinearLayout card = new LinearLayout(c);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(Ui.roundStroke(Ui.alpha(Ui.card(), Ui.isDarkSurface() ? 0.85f : 0.92f), Ui.glassStroke(), 0.7f, 16));
+                card.setClipToOutline(true);
+
+                // Top rich art banner with site badge + pastel backdrop
+                FrameLayout art = new FrameLayout(c);
+                art.setBackgroundColor(Ui.alpha(item.color, Ui.isDarkSurface() ? 0.34f : 0.18f));
+                View badge = new View(c) {
+                    @Override protected void onDraw(Canvas canvas) {
+                        Icons.drawSiteBadge(canvas, item.url, item.title, item.color, getWidth(), getHeight());
+                    }
+                };
+                art.addView(badge, new FrameLayout.LayoutParams(Ui.dp(38), Ui.dp(38), Gravity.CENTER));
+                card.addView(art, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(60)));
+
+                LinearLayout meta = new LinearLayout(c);
+                meta.setOrientation(LinearLayout.VERTICAL);
+                meta.setPadding(Ui.dp(9), Ui.dp(7), Ui.dp(9), Ui.dp(8));
+                TextView ct = Ui.text(c, item.title == null || item.title.isEmpty() ? BrowserStore.domainOf(item.url) : item.title,
+                        12f, Ui.semibold, Ui.text());
+                ct.setMaxLines(1); ct.setEllipsize(TextUtils.TruncateAt.END);
+                meta.addView(ct);
+
+                LinearLayout subRow = new LinearLayout(c);
+                subRow.setOrientation(LinearLayout.HORIZONTAL);
+                subRow.setGravity(Gravity.CENTER_VERTICAL);
+                subRow.setPadding(0, Ui.dp(2), 0, 0);
+                View miniIc = new View(c) {
+                    @Override protected void onDraw(Canvas canvas) {
+                        Icons.draw(canvas, isReading ? Icons.GLASSES : Icons.BOOKMARK,
+                                getWidth() / 2f, getHeight() / 2f, Ui.dpf(10), Ui.text2());
+                    }
+                };
+                subRow.addView(miniIc, new LinearLayout.LayoutParams(Ui.dp(12), Ui.dp(12)));
+                TextView cd = Ui.text(c, BrowserStore.domainOf(item.url), 10.5f, Ui.regular, Ui.text2());
+                cd.setMaxLines(1); cd.setEllipsize(TextUtils.TruncateAt.END);
+                cd.setPadding(Ui.dp(4), 0, 0, 0);
+                subRow.addView(cd, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                meta.addView(subRow);
+                card.addView(meta);
+
+                card.setOnClickListener(v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), item.url); });
+                Ui.press(card, 0.95f);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(Ui.dp(136), Ui.dp(110));
+                if (i > 0) clp.leftMargin = Ui.dp(8);
+                carRow.addView(card, clp);
+            }
+            carScroll.addView(carRow);
+            content.addView(carScroll);
+        }
+
+        // Middle 3-Icon Segmented Pill (Book / Glasses / History Clock)
         LinearLayout seg = new LinearLayout(c);
         seg.setOrientation(LinearLayout.HORIZONTAL);
         seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
-        seg.setBackground(Ui.round(Ui.alpha(Ui.text(), 0.08f), 100));
+        seg.setBackground(Ui.roundStroke(Ui.alpha(Ui.text(), Ui.isDarkSurface() ? 0.12f : 0.06f), Ui.glassStroke(), 0.5f, 100));
+        int[] segIcons = {Icons.BOOKMARK, Icons.GLASSES, Icons.HISTORY};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            TextView b = Ui.text(c, tabs[i], 13f, i == section ? Ui.semibold : Ui.regular, i == section ? Ui.text() : Ui.text2());
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(0, Ui.dp(7), 0, Ui.dp(7));
-            if (i == section) b.setBackground(Ui.round(Ui.card(), 100));
-            b.setOnClickListener(v -> showLibrarySheet(act, idx));
-            seg.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final boolean sel = (i == section);
+            FrameLayout tabCell = new FrameLayout(c);
+            if (sel) tabCell.setBackground(Ui.round(Ui.isDarkSurface() ? 0x36FFFFFF : 0xFFFFFFFF, 100));
+            View ic = new View(c) {
+                @Override protected void onDraw(Canvas canvas) {
+                    Icons.draw(canvas, segIcons[idx], getWidth() / 2f, getHeight() / 2f, Ui.dpf(17.5f),
+                            sel ? Ui.text() : Ui.text2());
+                }
+            };
+            tabCell.addView(ic, new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
+            tabCell.setOnClickListener(v -> showLibrarySheet(act, idx, fromAnchor));
+            seg.addView(tabCell, new LinearLayout.LayoutParams(0, Ui.dp(34), 1f));
         }
         content.addView(seg);
-        content.addView(spacer(c, 10));
+        content.addView(spacer(c, 12));
 
-        LinearLayout grp = groupBox(c);
+        // Content List per section
         if (section == 0) {
-            for (int i = 0; i < BrowserStore.bookmarks.size(); i++) {
-                BrowserStore.Bookmark b = BrowserStore.bookmarks.get(i);
-                grp.addView(urlRow(c, b.title, b.url, v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), b.url); }));
-                if (i + 1 < BrowserStore.bookmarks.size()) grp.addView(div(c));
+            TextView fHdr = Ui.text(c, "폴더", 13f, Ui.bold, Ui.text2());
+            fHdr.setPadding(Ui.dp(6), 0, Ui.dp(6), Ui.dp(6));
+            content.addView(fHdr);
+
+            LinearLayout folderCard = groupBox(c);
+            folderCard.addView(iosMenuRow(c, "즐겨찾기", Icons.STAR, String.valueOf(BrowserStore.bookmarks.size()), v -> {}));
+            content.addView(folderCard);
+            content.addView(spacer(c, 10));
+
+            LinearLayout grp = groupBox(c);
+            if (BrowserStore.bookmarks.isEmpty()) {
+                grp.addView(emptyRow(c, "저장된 북마크가 없습니다."));
+            } else {
+                for (int i = 0; i < BrowserStore.bookmarks.size(); i++) {
+                    BrowserStore.Bookmark b = BrowserStore.bookmarks.get(i);
+                    grp.addView(urlRow(c, b.title, b.url, b.color, v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), b.url); }));
+                    if (i + 1 < BrowserStore.bookmarks.size()) grp.addView(div(c));
+                }
             }
+            content.addView(grp);
         } else if (section == 1) {
-            if (BrowserStore.readingList.isEmpty()) grp.addView(emptyRow(c, "읽기 목록이 비어 있습니다."));
-            for (int i = 0; i < BrowserStore.readingList.size(); i++) {
-                BrowserStore.Bookmark b = BrowserStore.readingList.get(i);
-                grp.addView(urlRow(c, b.title, b.url, v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), b.url); }));
-                if (i + 1 < BrowserStore.readingList.size()) grp.addView(div(c));
+            LinearLayout grp = groupBox(c);
+            if (BrowserStore.readingList.isEmpty()) {
+                grp.addView(emptyRow(c, "읽기 목록이 비어 있습니다.\n웹페이지 메뉴에서 '읽기 목록에 추가'를 선택하세요."));
+            } else {
+                for (int i = 0; i < BrowserStore.readingList.size(); i++) {
+                    BrowserStore.Bookmark b = BrowserStore.readingList.get(i);
+                    grp.addView(urlRow(c, b.title, b.url, b.color, v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), b.url); }));
+                    if (i + 1 < BrowserStore.readingList.size()) grp.addView(div(c));
+                }
             }
+            content.addView(grp);
         } else {
-            if (BrowserStore.history.isEmpty()) grp.addView(emptyRow(c, "방문 기록 없음"));
-            int max = Math.min(40, BrowserStore.history.size());
-            for (int i = 0; i < max; i++) {
-                BrowserStore.HistoryItem h = BrowserStore.history.get(i);
-                grp.addView(urlRow(c, h.title, h.url, v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), h.url); }));
-                if (i + 1 < max) grp.addView(div(c));
+            TextView hHdr = Ui.text(c, "오늘", 13f, Ui.bold, Ui.text2());
+            hHdr.setPadding(Ui.dp(6), 0, Ui.dp(6), Ui.dp(6));
+            content.addView(hHdr);
+
+            LinearLayout grp = groupBox(c);
+            if (BrowserStore.history.isEmpty()) {
+                grp.addView(emptyRow(c, "방문 기록 없음"));
+            } else {
+                int max = Math.min(40, BrowserStore.history.size());
+                for (int i = 0; i < max; i++) {
+                    BrowserStore.HistoryItem h = BrowserStore.history.get(i);
+                    grp.addView(urlRow(c, h.title, h.url, Ui.activeAccent(), v -> { dismiss(); act.tabs.loadUrl(act.tabs.activeTab(), h.url); }));
+                    if (i + 1 < max) grp.addView(div(c));
+                }
             }
+            content.addView(grp);
             if (!BrowserStore.history.isEmpty()) {
-                content.addView(grp);
                 content.addView(spacer(c, 8));
                 LinearLayout clrGrp = groupBox(c);
                 TextView clr = Ui.text(c, "방문 기록 지우기", 14.5f, Ui.medium, 0xFFFF3B30);
@@ -1029,20 +1229,18 @@ final class GlassSheet extends FrameLayout {
                 clr.setOnClickListener(v -> {
                     BrowserStore.history.clear();
                     BrowserStore.save(c);
-                    showLibrarySheet(act, 2);
+                    showLibrarySheet(act, 2, fromAnchor);
                 });
                 clrGrp.addView(clr);
                 content.addView(clrGrp);
-                showBuilt(null, Icons.BOOKMARK, null);
-                return;
             }
         }
-        content.addView(grp);
-        showBuilt(null, Icons.BOOKMARK, null);
+        showBuilt(fromAnchor, Icons.BOOKMARK, null);
     }
 
     // ---- 9. Cloud Account Sync Sheet ----
     void showSyncSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         content.addView(sheetHeader(c, "동기화", BrowserStore.lastSyncInfo.isEmpty() ? "Google Drive · 클라우드" : BrowserStore.lastSyncInfo));
@@ -1070,6 +1268,7 @@ final class GlassSheet extends FrameLayout {
 
     // ---- 10. Settings Sheet ----
     void showSettingsSheet(MainActivity act) {
+        wideLibraryMode = false;
         content.removeAllViews();
         Context c = getContext();
         content.addView(sheetHeader(c, "설정", "v" + MainActivity.VERSION));
@@ -1177,22 +1376,29 @@ final class GlassSheet extends FrameLayout {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(16), Ui.dp(13), Ui.dp(16), Ui.dp(13));
-        TextView lbl = Ui.text(c, label, 15f, Ui.regular, Ui.text());
-        lbl.setMaxLines(1);
-        lbl.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (detail != null && !detail.isEmpty()) {
-            TextView dt = Ui.text(c, detail, 13f, Ui.regular, Ui.text2());
-            dt.setPadding(Ui.dp(6), 0, Ui.dp(10), 0);
-            row.addView(dt);
-        }
+        row.setPadding(Ui.dp(15), Ui.dp(12.5f), Ui.dp(14), Ui.dp(12.5f));
         View ic = new View(c) {
             @Override protected void onDraw(Canvas canvas) {
                 Icons.draw(canvas, iconId, getWidth() / 2f, getHeight() / 2f, Ui.dpf(18), Ui.text());
             }
         };
         row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+        TextView lbl = Ui.text(c, label, 15f, Ui.regular, Ui.text());
+        lbl.setPadding(Ui.dp(12), 0, Ui.dp(6), 0);
+        lbl.setMaxLines(1);
+        lbl.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (detail != null && !detail.isEmpty()) {
+            TextView dt = Ui.text(c, detail, 13f, Ui.regular, Ui.text2());
+            dt.setPadding(Ui.dp(4), 0, Ui.dp(6), 0);
+            row.addView(dt);
+        }
+        View chev = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.draw(canvas, Icons.CHEVRON_RIGHT, getWidth() / 2f, getHeight() / 2f, Ui.dpf(12), Ui.text2());
+            }
+        };
+        row.addView(chev, new LinearLayout.LayoutParams(Ui.dp(12), Ui.dp(16)));
         row.setOnClickListener(click);
         return row;
     }
@@ -1210,16 +1416,27 @@ final class GlassSheet extends FrameLayout {
         return row;
     }
 
-    private View urlRow(Context c, String title, String url, OnClickListener click) {
+    private View urlRow(Context c, String title, String url, int accentColor, OnClickListener click) {
         LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(Ui.dp(16), Ui.dp(11), Ui.dp(16), Ui.dp(11));
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+        View ic = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.drawSiteBadge(canvas, url, title, accentColor, getWidth(), getHeight());
+            }
+        };
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(32), Ui.dp(32)));
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(11), 0, 0, 0);
         TextView t = Ui.text(c, title == null || title.isEmpty() ? url : title, 14.5f, Ui.medium, Ui.text());
         t.setMaxLines(1); t.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(t);
+        col.addView(t);
         TextView u = Ui.text(c, BrowserStore.domainOf(url), 12f, Ui.regular, Ui.text2());
-        u.setMaxLines(1);
-        row.addView(u);
+        u.setMaxLines(1); u.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(u);
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.setOnClickListener(click);
         return row;
     }

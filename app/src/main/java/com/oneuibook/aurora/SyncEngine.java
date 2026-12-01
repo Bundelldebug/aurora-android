@@ -20,8 +20,7 @@ import java.util.Set;
 
 /**
  * Cloud Account Sync engine for Aurora Browser.
- * Works directly with Google Drive, Samsung Cloud Drive, OneDrive, or local storage via Android
- * Storage Access Framework (SAF) persistent document URI + Android Auto Backup (Google Account).
+ * Works with Storage Access Framework (SAF) persistent document URIs (cloud drives or local storage).
  * Syncs Bookmarks, Reading List, History, Installed Web Apps, Open Tabs, and Chrome Extension IDs.
  */
 final class SyncEngine {

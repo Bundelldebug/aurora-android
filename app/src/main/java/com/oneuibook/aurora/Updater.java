@@ -40,7 +40,7 @@ final class Updater {
                     while ((n = is.read(b)) > 0) bos.write(b, 0, n);
                 }
                 JSONObject o = new JSONObject(bos.toString("UTF-8"));
-                String tag = o.optString("tag_name", "").replaceFirst("^v", "");
+                String tag = displayVersion(o.optString("tag_name", ""));
                 String notes = o.optString("body", "").replaceAll("(?m)^#+\\s*", "").replace("**", "");
                 String url = o.optString("html_url", "https://github.com/" + REPO + "/releases");
                 JSONArray assets = o.optJSONArray("assets");
@@ -54,7 +54,7 @@ final class Updater {
                     }
                 }
                 final String dlUrl = isTrustedReleaseUrl(url) ? url : ("https://github.com/" + REPO + "/releases");
-                if (isNewer(tag, MainActivity.VERSION)) {
+                if (newer(tag, MainActivity.VERSION)) {
                     MAIN.post(() -> new AlertDialog.Builder(a)
                             .setTitle("오로라 " + tag + " 업데이트")
                             .setMessage(notes.isEmpty() ? "새 버전이 출시되었습니다." : notes)
@@ -90,18 +90,92 @@ final class Updater {
         }
     }
 
-    static boolean isNewer(String remote, String local) {
-        String[] r = remote.split("\\."), l = local.split("\\.");
-        int n = Math.max(r.length, l.length);
-        for (int i = 0; i < n; i++) {
-            int rv = i < r.length ? parseIntSafe(r[i]) : 0;
-            int lv = i < l.length ? parseIntSafe(l[i]) : 0;
-            if (rv != lv) return rv > lv;
+    /*
+     * Next-gen suite version naming ("9.5.8" -> "9.5 A1A1" -> "9.5 A1A2" ... "9.5 A1A9" -> "9.5 A1B1"
+     * -> "9.5 A2A1" -> "9.5 B1A1"). Every code version is strictly newer than every "9.5.N".
+     * Tags on GitHub cannot hold spaces, so "v9.5-A1A1", "9.5_A1A1", "9.5.A1A1", and "9.5A1A1" normalize to "9.5 A1A1".
+     */
+    private static final java.util.regex.Pattern CODE_VER =
+            java.util.regex.Pattern.compile("^[vV]?(\\d+)\\.(\\d+)[\\s._\\-]*([A-Za-z])([1-9])([A-Za-z])([1-9])$");
+    private static final java.util.regex.Pattern NUM_VER =
+            java.util.regex.Pattern.compile("^[vV]?(\\d+)\\.(\\d+)(?:\\.(\\d+))?.*$");
+
+    static long[] parseVersion(String v) {
+        if (v == null || v.trim().isEmpty()) return null;
+        String s = v.trim();
+        java.util.regex.Matcher m = CODE_VER.matcher(s);
+        if (m.matches()) {
+            return new long[]{
+                    Long.parseLong(m.group(1)),
+                    Long.parseLong(m.group(2)),
+                    1L,
+                    codeOrdinal(m.group(3).charAt(0), m.group(4).charAt(0), m.group(5).charAt(0), m.group(6).charAt(0))
+            };
+        }
+        m = NUM_VER.matcher(s);
+        if (m.matches()) {
+            return new long[]{
+                    Long.parseLong(m.group(1)),
+                    Long.parseLong(m.group(2)),
+                    0L,
+                    m.group(3) == null ? 0L : Long.parseLong(m.group(3))
+            };
+        }
+        return null;
+    }
+
+    static long codeOrdinal(char l1, char d1, char l2, char d2) {
+        int a = Character.toUpperCase(l1) - 'A';
+        int b = d1 - '1';
+        int c = Character.toUpperCase(l2) - 'A';
+        int d = d2 - '1';
+        return (((long) a * 9 + b) * 26 + c) * 9 + d;
+    }
+
+    static String codeOf(long n) {
+        int d = (int) (n % 9); n /= 9;
+        int c = (int) (n % 26); n /= 26;
+        int b = (int) (n % 9); n /= 9;
+        int a = (int) n;
+        return "" + (char) ('A' + a) + (char) ('1' + b) + (char) ('A' + c) + (char) ('1' + d);
+    }
+
+    static String nextVersion(String v) {
+        long[] p = parseVersion(v);
+        if (p == null) return null;
+        if (p[2] == 0) return p[0] + "." + p[1] + " A1A1";
+        long n = p[3] + 1;
+        if (n >= 26L * 9 * 26 * 9) return null;
+        return p[0] + "." + p[1] + " " + codeOf(n);
+    }
+
+    static String displayVersion(String v) {
+        if (v == null) return "";
+        String t = v.trim();
+        if (t.isEmpty()) return "";
+        java.util.regex.Matcher m = CODE_VER.matcher(t);
+        if (m.matches()) {
+            return m.group(1) + "." + m.group(2) + " "
+                    + ("" + m.group(3) + m.group(4) + m.group(5) + m.group(6)).toUpperCase(java.util.Locale.ROOT);
+        }
+        return t.replaceFirst("^[vV]", "");
+    }
+
+    static boolean newer(String latest, String installed) {
+        if (latest == null || latest.isEmpty()) return false;
+        if (installed == null || installed.isEmpty()) return true;
+        long[] x = parseVersion(latest);
+        long[] y = parseVersion(installed);
+        if (x != null && y != null) {
+            for (int i = 0; i < 4; i++) {
+                if (x[i] != y[i]) return x[i] > y[i];
+            }
+            return false;
         }
         return false;
     }
 
-    private static int parseIntSafe(String s) {
-        try { return Integer.parseInt(s.replaceAll("\\D+", "")); } catch (Exception e) { return 0; }
+    static boolean isNewer(String remote, String local) {
+        return newer(remote, local);
     }
 }

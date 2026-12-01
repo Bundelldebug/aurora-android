@@ -18,7 +18,8 @@ final class Icons {
             PAGE_MENU = 11, PRIVATE = 12, PUZZLE = 13, DESKTOP = 14,
             PWA = 15, CLOUD = 16, SHIELD = 17, READER = 18, SETTINGS = 19,
             CHECK = 20, LOCK = 21, STAR = 22, HISTORY = 23, DOWNLOAD = 24,
-            FIND = 25, COMPASS = 26, EDIT = 27, TRANSLATE = 28, VPN = 29;
+            FIND = 25, COMPASS = 26, EDIT = 27, TRANSLATE = 28, VPN = 29,
+            GLASSES = 30, MIC = 31, ZOOM = 32, DISTRACTION = 33, MENU_LINES = 34, CHEVRON_RIGHT = 35;
 
     private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path PATH = new Path();
@@ -299,6 +300,53 @@ final class Icons {
                 c.drawPath(PATH, P);
                 c.drawCircle(cx, cy - r * 0.08f, r * 0.16f, P);
                 c.drawLine(cx, cy + r * 0.08f, cx, cy + r * 0.34f, P);
+                break;
+            case GLASSES:
+                // SF Symbols eyeglasses (Safari Reading List)
+                c.drawCircle(cx - r * 0.44f, cy + r * 0.12f, r * 0.30f, P);
+                c.drawCircle(cx + r * 0.44f, cy + r * 0.12f, r * 0.30f, P);
+                PATH.reset();
+                PATH.moveTo(cx - r * 0.14f, cy + r * 0.10f);
+                PATH.quadTo(cx, cy - r * 0.06f, cx + r * 0.14f, cy + r * 0.10f);
+                c.drawPath(PATH, P);
+                c.drawLine(cx - r * 0.74f, cy + r * 0.04f, cx - r * 0.84f, cy - r * 0.36f, P);
+                c.drawLine(cx + r * 0.74f, cy + r * 0.04f, cx + r * 0.84f, cy - r * 0.36f, P);
+                break;
+            case MIC:
+                // SF Symbols mic (Address pill voice dictation glyph)
+                RF.set(cx - r * 0.24f, cy - r * 0.72f, cx + r * 0.24f, cy + r * 0.14f);
+                c.drawRoundRect(RF, r * 0.24f, r * 0.24f, P);
+                RF.set(cx - r * 0.48f, cy - r * 0.30f, cx + r * 0.48f, cy + r * 0.36f);
+                c.drawArc(RF, 0, 180, false, P);
+                c.drawLine(cx, cy + r * 0.36f, cx, cy + r * 0.72f, P);
+                c.drawLine(cx - r * 0.28f, cy + r * 0.72f, cx + r * 0.28f, cy + r * 0.72f, P);
+                break;
+            case ZOOM:
+                // Magnifying glass with inner '+' zoom glyph
+                c.drawCircle(cx - r * 0.14f, cy - r * 0.14f, r * 0.56f, P);
+                c.drawLine(cx + r * 0.26f, cy + r * 0.26f, cx + r * 0.74f, cy + r * 0.74f, P);
+                c.drawLine(cx - r * 0.32f, cy - r * 0.14f, cx + r * 0.04f, cy - r * 0.14f, P);
+                c.drawLine(cx - r * 0.14f, cy - r * 0.32f, cx - r * 0.14f, cy + r * 0.04f, P);
+                break;
+            case DISTRACTION:
+                // Rectangle + hide slash / sparkle for 방해 요소 가리기
+                RF.set(cx - r * 0.72f, cy - r * 0.52f, cx + r * 0.72f, cy + r * 0.52f);
+                c.drawRoundRect(RF, r * 0.22f, r * 0.22f, P);
+                c.drawLine(cx - r * 0.38f, cy - r * 0.14f, cx + r * 0.38f, cy - r * 0.14f, P);
+                c.drawLine(cx - r * 0.38f, cy + r * 0.18f, cx + r * 0.14f, cy + r * 0.18f, P);
+                break;
+            case MENU_LINES:
+                // Authentic iOS 26 Safari 3-line tapered page menu glyph (left pill / anchor)
+                c.drawLine(cx - r * 0.62f, cy - r * 0.44f, cx + r * 0.62f, cy - r * 0.44f, P);
+                c.drawLine(cx - r * 0.44f, cy, cx + r * 0.44f, cy, P);
+                c.drawLine(cx - r * 0.24f, cy + r * 0.44f, cx + r * 0.24f, cy + r * 0.44f, P);
+                break;
+            case CHEVRON_RIGHT:
+                PATH.reset();
+                PATH.moveTo(cx - r * 0.22f, cy - r * 0.46f);
+                PATH.lineTo(cx + r * 0.28f, cy);
+                PATH.lineTo(cx - r * 0.22f, cy + r * 0.46f);
+                c.drawPath(PATH, P);
                 break;
         }
     }

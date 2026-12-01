@@ -273,9 +273,12 @@ final class AuroraGlass {
                     canvas.restore();
                 }
             } else {
-                // Translucent floating glass fallback when WebView bypasses RenderNode capture (prevents Chromium flicker while preserving floating glass depth)
+                // Translucent floating glass fallback when WebView bypasses RenderNode capture or AGSL blur is unavailable
                 int base = Ui.mix(Ui.bg(), tint | 0xFF000000, Ui.isDarkSurface() ? 0.62f : 0.45f);
-                float fallbackAlpha = Ui.isDarkSurface() ? 0.78f : 0.82f;
+                boolean sheetSurface = ((tint >>> 24) >= 0xB8);
+                float fallbackAlpha = sheetSurface
+                        ? (Ui.isDarkSurface() ? 0.92f : 0.94f)
+                        : (Ui.isDarkSurface() ? 0.80f : 0.85f);
                 fill.setColor(Ui.alpha(base, fallbackAlpha * alpha));
                 canvas.drawPath(path, fill);
             }

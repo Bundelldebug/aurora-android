@@ -17,7 +17,7 @@ import android.widget.TextView;
 
 /**
  * Adaptive theme, typography, motion curves, spring physics, and preferences for Aurora Browser.
- * Supports Light, Dark, and Safari-style Private Browsing graphite-indigo palette.
+ * Supports Light, Dark, and Private Browsing graphite-indigo palette.
  */
 final class Ui {
     private Ui() {}
@@ -40,7 +40,7 @@ final class Ui {
     static boolean liquidGlass = true; // true = Prism-unified Liquid Glass, false = Frost Blur
     static float glassTransparency = 0.5f; // matches Prism Ui.glassT default (0.5f)
     static boolean desktopDefault = false;
-    static int accent = 0xFF0A84FF; // iOS 26 Safari vibrant sapphire-cyan accent
+    static int accent = 0xFF0A84FF; // vibrant sapphire-cyan accent
     static int screenW = 1080, screenH = 2400;
 
     static Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
@@ -323,7 +323,7 @@ final class Ui {
         switch (idx) {
             case 1: return "하단 막대 (클래식)";
             case 2: return "상단 주소 표시줄";
-            default: return "컴팩트 (iOS 26)";
+            default: return "사이드 레일";
         }
     }
 }

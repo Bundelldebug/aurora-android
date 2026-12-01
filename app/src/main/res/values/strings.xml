@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">오로라</string>
-    <string name="search_hint">검색 또는 웹사이트 입력</string>
-    <string name="private_mode">비밀 브라우징</string>
+    <string name="search_hint">웹사이트 검색 또는 입력</string>
+    <string name="private_mode">개인정보 보호</string>
     <string name="normal_tabs">탭</string>
     <string name="done">완료</string>
+    <string name="widget_aurora_desc">오로라 빠른 검색 및 즐겨찾기 위젯</string>
 </resources>

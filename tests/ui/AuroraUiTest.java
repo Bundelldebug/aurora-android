@@ -192,8 +192,17 @@ public class AuroraUiTest {
         assertNull(TabManager.sanitizeExternalIntent(ctx, android.net.Uri.parse("intent://evil#Intent;scheme=file;end")));
         assertTrue(ExtensionManager.isTrustedCwsHost("https://clients2.google.com/service/update2/crx"));
         assertFalse(ExtensionManager.isTrustedCwsHost("http://evil.example/a.crx"));
-        assertTrue(Updater.isTrustedReleaseUrl("https://github.com/Bundelldebug/aurora-android/releases/download/v9.5.8/Aurora_Android.apk"));
+        assertTrue(Updater.isTrustedReleaseUrl("https://github.com/Bundelldebug/aurora-android/releases/download/v9.5-A1A1/Aurora_Android.apk"));
         assertFalse(Updater.isTrustedReleaseUrl("https://evil.example/Aurora_Android.apk"));
+
+        // Next-gen version ordering checks (9.5 A1A1+)
+        assertTrue(Updater.newer("9.5 A1A1", "9.5.8"));
+        assertTrue(Updater.newer("v9.5-A1A2", "9.5 A1A1"));
+        assertTrue(Updater.newer("9.5 A1B1", "9.5 A1A9"));
+        assertTrue(Updater.newer("9.5 A2A1", "9.5 A1Z9"));
+        assertTrue(Updater.newer("9.5 B1A1", "9.5 A9Z9"));
+        assertFalse(Updater.newer("9.5.8", "9.5 A1A1"));
+        assertEquals("9.5 A1A2", Updater.nextVersion("9.5 A1A1"));
 
         // AuroraExt bridge must reject invalid tokens, traversal IDs, and invalid storage areas
         ExtensionManager.Bridge b = new ExtensionManager.Bridge(ctx, null);
@@ -212,20 +221,30 @@ public class AuroraUiTest {
         ActivityController<MainActivity> ctrl = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity act = ctrl.get();
         assertEquals("오로라", act.getString(R.string.app_name));
-        assertEquals("9.5.8", MainActivity.VERSION);
+        assertEquals("9.5 A1A1", MainActivity.VERSION);
         assertEquals(0, Ui.layoutMode);
         // True edge-to-edge WebView behind the floating bottom glass bar + dynamic CSS clearance!
         assertEquals(0, ((android.widget.FrameLayout.LayoutParams) act.webHost.getLayoutParams()).bottomMargin);
         assertTrue(act.floatingBottomBarDp() > 0);
 
-        // 1. Light Start Page + iOS 26 Safari Compact Liquid Glass Pill
+        // Seed sample reading list + recently closed tab for rich Library carousel & Start Page polish
+        BrowserStore.addReadingList(act, "Ansel Adams - Wikipedia", "https://en.wikipedia.org/wiki/Ansel_Adams");
+        BrowserStore.addReadingList(act, "Key Lime Pie recipe", "https://www.epicurious.com/recipes/key-lime-pie");
+        BrowserStore.recordClosedTab(act, "Lonely Planet Beaches", "https://www.lonelyplanet.fr/plages");
+        act.startPage.rebuild();
+
+        // 1. Light Start Page + Video 1 Right-Edge Vertical Rail & Bottom Floating Pill
         shot(act.root, 1236, 2745, "phone-start-light.png");
 
-        // 2. Open Safari '...' Action Menu Sheet (morphed from moreBtn anchor)
+        // 2. Open Library Popover Sheet (Carousel + 3-Icon Pill)
+        act.onOpenLibrary(act.safariBar.libraryBtnAnchor());
+        shot(act.root, 1236, 2745, "phone-library.png");
+
+        // 3. Open Safari Action Menu Sheet (morphed from anchor)
         act.onMoreMenu(act.safariBar.moreBtnAnchor());
         shot(act.root, 1236, 2745, "phone-menu.png");
 
-        // 3. Granular Translate Sheet + Security & NordVPN Sheet + Extensions + Settings
+        // 4. Granular Translate Sheet + Security & NordVPN Sheet + Extensions + Settings
         act.sheet.showTranslateSheet(act);
         shot(act.root, 1236, 2745, "phone-translate.png");
         act.sheet.showSecurityVpnSheet(act);
@@ -236,8 +255,14 @@ public class AuroraUiTest {
         shot(act.root, 1236, 2745, "phone-settings.png");
         act.sheet.dismiss();
 
-        // 4. Spatial Tab Overview (Normal & Private Browsing)
-        act.tabs.newTab(false, null, false);
+        // 4b. Floating Glass Address Search Dropdown
+        act.safariBar.setEditing(true);
+        act.onQueryChanged("eees");
+        shot(act.root, 1236, 2745, "phone-search-dropdown.png");
+        act.safariBar.setEditing(false);
+
+        // 5. Spatial Tab Overview (Normal & Private Browsing + Blue Check Done + Search/More Rail)
+        act.tabs.newTab(false, "https://www.lonelyplanet.fr", false);
         act.tabs.newTab(true, null, false);
         act.showTabOverview(true);
         shot(act.root, 1236, 2745, "phone-tabs.png");
@@ -248,13 +273,13 @@ public class AuroraUiTest {
         assertFalse(act.isFinishing());
         act.showTabOverview(true);
 
-        // 5. Switch into Private Browsing Start Page
+        // 6. Switch into Private Browsing Start Page
         act.tabs.selectTab(true, 0);
         act.showTabOverview(false);
         assertTrue(Ui.privateTheme);
         shot(act.root, 1236, 2745, "phone-private.png");
 
-        // 6. Classic Bottom 5-icon Layout (Normal Mode)
+        // 7. Classic Bottom 5-icon Layout (Normal Mode)
         act.tabs.selectTab(false, 0);
         Ui.layoutMode = 1;
         act.applyUiSettings();
@@ -265,14 +290,54 @@ public class AuroraUiTest {
     public void foldableAndTabletWideLayoutRendersCleanly() throws Exception {
         ActivityController<MainActivity> ctrl = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity act = ctrl.get();
-        act.tabs.newTab(false, "https://github.com", false);
+        act.tabs.newTab(false, "https://www.wsj.com", false);
         act.tabs.newTab(false, "https://www.google.com", false);
         act.safariBar.updateTabList(act.tabs.activeList(), act.tabs.activeIndex());
         assertTrue(Ui.isWide());
         shot(act.root, 1800, 1280, "tablet-wide-start.png");
 
+        act.onOpenLibrary(act.safariBar.libraryBtnAnchor());
+        shot(act.root, 1800, 1280, "tablet-wide-library.png");
+
         act.onMoreMenu(act.safariBar.moreBtnAnchor());
         shot(act.root, 1800, 1280, "tablet-wide-popover.png");
+        act.sheet.dismiss();
+
+        act.showTabOverview(true);
+        shot(act.root, 1800, 1280, "tablet-wide-tabs.png");
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w412dp-h915dp-xxhdpi")
+    public void auroraWidgetRendersLightAndDark() throws Exception {
+        Context base = RuntimeEnvironment.getApplication();
+        for (boolean night : new boolean[]{false, true}) {
+            android.content.res.Configuration cfg =
+                    new android.content.res.Configuration(base.getResources().getConfiguration());
+            cfg.uiMode = (cfg.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    | (night ? android.content.res.Configuration.UI_MODE_NIGHT_YES
+                             : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+            Context themed = base.createConfigurationContext(cfg);
+
+            android.widget.FrameLayout wall = new android.widget.FrameLayout(themed);
+            wall.setBackground(new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    night ? new int[]{0xFF281848, 0xFF0E3A6E, 0xFF14182B}
+                          : new int[]{0xFF3A49D8, 0xFF2B60E0, 0xFF189AD3}));
+            int pad = Math.round(22 * themed.getResources().getDisplayMetrics().density);
+            wall.setPadding(pad, pad, pad, pad);
+
+            android.widget.RemoteViews rv = AuroraWidget.buildRemoteViews(themed);
+            assertNotNull(rv);
+            View applied = rv.apply(themed, wall);
+            assertNotNull(applied);
+            assertNotNull(applied.findViewById(R.id.aw_root));
+            assertNotNull(applied.findViewById(R.id.aw_search_pill));
+            assertNotNull(applied.findViewById(R.id.aw_fav_0));
+            wall.addView(applied, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            shot(wall, 1080, 620, night ? "widget-aurora-dark.png" : "widget-aurora-light.png");
+        }
     }
 
     private static void putZip(ZipOutputStream zos, String name, String content) throws Exception {

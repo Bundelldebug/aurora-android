@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/aw_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_glass_bg"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
+
+    <!-- Top Row: Frosted Search Pill + Private Tab Orb + New Tab Orb -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:id="@+id/aw_search_pill"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_glass_pill"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_w_search"
+                android:contentDescription="@string/search_hint" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="@string/search_hint"
+                android:textColor="@color/w_fg"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2.5" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/aw_btn_private"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_glass_orb"
+            android:padding="9dp"
+            android:src="@drawable/ic_w_private"
+            android:contentDescription="@string/private_mode" />
+
+        <ImageView
+            android:id="@+id/aw_btn_newtab"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_glass_orb"
+            android:padding="9dp"
+            android:src="@drawable/ic_w_plus"
+            android:contentDescription="@string/normal_tabs" />
+    </LinearLayout>
+
+    <!-- Hairline Glass Divider -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:background="@color/w_divider" />
+
+    <!-- Favorite Sites Quick Grid -->
+    <LinearLayout
+        android:id="@+id/aw_fav_row"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:id="@+id/aw_fav_0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView
+                android:id="@+id/aw_fav_ic_0"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_glass_tile"
+                android:gravity="center"
+                android:textColor="@color/w_fg"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+            <TextView
+                android:id="@+id/aw_fav_lbl_0"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="center"
+                android:textColor="@color/w_fg2"
+                android:textSize="11sp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/aw_fav_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView
+                android:id="@+id/aw_fav_ic_1"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_glass_tile"
+                android:gravity="center"
+                android:textColor="@color/w_fg"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+            <TextView
+                android:id="@+id/aw_fav_lbl_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="center"
+                android:textColor="@color/w_fg2"
+                android:textSize="11sp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/aw_fav_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView
+                android:id="@+id/aw_fav_ic_2"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_glass_tile"
+                android:gravity="center"
+                android:textColor="@color/w_fg"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+            <TextView
+                android:id="@+id/aw_fav_lbl_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="center"
+                android:textColor="@color/w_fg2"
+                android:textSize="11sp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/aw_fav_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView
+                android:id="@+id/aw_fav_ic_3"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_glass_tile"
+                android:gravity="center"
+                android:textColor="@color/w_fg"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+            <TextView
+                android:id="@+id/aw_fav_lbl_3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="center"
+                android:textColor="@color/w_fg2"
+                android:textSize="11sp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="@color/w_shadow"
+                android:shadowDy="1"
+                android:shadowRadius="2" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Subtle Shield Status Footer -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:src="@drawable/ic_w_shield"
+            android:contentDescription="@string/app_name" />
+
+        <TextView
+            android:id="@+id/aw_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:textColor="@color/w_fg3"
+            android:textSize="10.5sp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:shadowColor="@color/w_shadow"
+            android:shadowDy="1"
+            android:shadowRadius="2" />
+    </LinearLayout>
+</LinearLayout>

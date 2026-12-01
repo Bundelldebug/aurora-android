@@ -27,17 +27,18 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Aurora Browser (v9.5.4) — Chromium-engine mobile/foldable/tablet browser:
- * - iOS 26 / iPadOS 26 Safari Liquid Glass UI, button-to-popover morph, live tablet tab strip
+ * Aurora Browser (v9.5 A1A1) — Chromium-engine mobile/foldable/tablet browser:
+ * - Adaptive Liquid Glass UI (floating side rail, popover morph, live tablet tab strip)
  * - Built-in Security Shield + per-site VPN routing (NordVPN default)
  * - Google Translate in-place webpage translation + floating glass translation bar
  * - Chrome Web Store CRX3 extensions, PWA installation, and Cloud Sync
  */
 public final class MainActivity extends Activity implements TabManager.Listener, SafariBar.Listener {
-    static final String VERSION = "9.5.8";
+    static final String VERSION = "9.5 A1A1";
     private static final int REQ_FILE_CHOOSER = 7001, REQ_SYNC_CREATE = 7002, REQ_SYNC_OPEN = 7003, REQ_START_BG = 7004;
 
     FrameLayout root;
@@ -51,6 +52,7 @@ public final class MainActivity extends Activity implements TabManager.Listener,
     TabManager tabs;
 
     private FrameLayout suggestionOverlay;
+    private LinearLayout suggestionCard;
     private LinearLayout suggestionList;
     private LinearLayout findBar;
     private EditText findInput;
@@ -137,6 +139,13 @@ public final class MainActivity extends Activity implements TabManager.Listener,
                 showTabOverview(false);
             }
             @Override public void onCloseTab(boolean priv, int index) {
+                List<TabManager.Tab> list = priv ? tabs.privateTabs : tabs.normalTabs;
+                if (!priv && index >= 0 && index < list.size()) {
+                    TabManager.Tab closed = list.get(index);
+                    if (closed != null && !closed.isStartPage()) {
+                        BrowserStore.recordClosedTab(MainActivity.this, closed.title, closed.url);
+                    }
+                }
                 tabs.closeTab(priv, index);
                 tabOverview.refresh();
             }
@@ -216,9 +225,12 @@ public final class MainActivity extends Activity implements TabManager.Listener,
         }
         ((FrameLayout.LayoutParams) findBar.getLayoutParams()).topMargin = topInset + Ui.dp(8);
         ((FrameLayout.LayoutParams) translateBanner.getLayoutParams()).topMargin = topInset + Ui.dp(10);
-        if (suggestionOverlay != null && suggestionOverlay.getChildCount() > 0) {
-            suggestionOverlay.getChildAt(0).setPadding(Ui.dp(16), topInset + Ui.dp(12), Ui.dp(16), Ui.dp(120));
-        }
+        positionSuggestionCard();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        AuroraWidget.refreshAll(this);
     }
 
     @Override public int floatingBottomBarDp() {
@@ -227,6 +239,7 @@ public final class MainActivity extends Activity implements TabManager.Listener,
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
         handleIncomingIntent(intent);
     }
 
@@ -238,6 +251,16 @@ public final class MainActivity extends Activity implements TabManager.Listener,
         } else if (Intent.ACTION_WEB_SEARCH.equals(act)) {
             String q = in.getStringExtra("query");
             if (q != null && !q.isEmpty()) tabs.newTab(false, Ui.buildSearchUrl(q), true);
+        } else if (in.hasExtra("open_url")) {
+            String u = in.getStringExtra("open_url");
+            if (u != null && !u.isEmpty()) tabs.newTab(false, u, true);
+        } else if (in.getBooleanExtra("open_private", false)) {
+            tabs.newTab(true, null, true);
+        } else if (in.getBooleanExtra("open_new_tab", false)) {
+            tabs.newTab(false, null, true);
+        } else if (in.getBooleanExtra("open_search", false)) {
+            tabs.newTab(false, null, true);
+            root.post(() -> safariBar.setEditing(true));
         }
     }
 
@@ -428,6 +451,7 @@ public final class MainActivity extends Activity implements TabManager.Listener,
         safariBar.updateTabList(tabs.activeList(), tabs.activeIndex());
         safariBar.updateState(t, tabs.canGoBack(), tabs.canGoForward(), tabs.activeList().size());
         refreshStartPage();
+        AuroraWidget.refreshAll(this);
     }
 
     @Override public void onPageUpdated(TabManager.Tab tab) {
@@ -545,29 +569,74 @@ public final class MainActivity extends Activity implements TabManager.Listener,
         sheet.showMainMenu(this, anchor, Icons.MORE, () -> safariBar.setMoreHidden(false));
     }
     @Override public void onPageMenu(RectF anchor) {
-        sheet.showMainMenu(this, anchor, Icons.PAGE_MENU, null);
+        sheet.showMainMenu(this, anchor, Icons.MENU_LINES, null);
     }
+    @Override public void onOpenLibrary(RectF anchor) { sheet.showLibrarySheet(this, 0, anchor); }
     @Override public void onOpenTabs() { showTabOverview(true); }
     @Override public void onShare() { shareCurrentPage(); }
-    @Override public void onBookmarks() { sheet.showLibrarySheet(this, 0); }
+    @Override public void onBookmarks() { sheet.showLibrarySheet(this, 0, safariBar.libraryBtnAnchor()); }
     @Override public void onReloadOrStop() { tabs.reloadOrStop(); }
     @Override public void onSubmitUrl(String input) { tabs.loadInput(input); }
     @Override public void onQueryChanged(String query) { populateSuggestions(query); }
     @Override public void onSelectTabIndex(int index) { tabs.selectTab(tabs.privateMode, index); }
-    @Override public void onCloseTabIndex(int index) { tabs.closeTab(tabs.privateMode, index); }
+    @Override public void onCloseTabIndex(int index) {
+        List<TabManager.Tab> list = tabs.activeList();
+        if (!tabs.privateMode && index >= 0 && index < list.size()) {
+            TabManager.Tab closed = list.get(index);
+            if (closed != null && !closed.isStartPage()) BrowserStore.recordClosedTab(this, closed.title, closed.url);
+        }
+        tabs.closeTab(tabs.privateMode, index);
+    }
     @Override public void onNewTabInline() { tabs.newTab(tabs.privateMode, null, true); }
     @Override public void onEditModeChanged(boolean editing) {
         if (editing) {
+            positionSuggestionCard();
             populateSuggestions(safariBar.addressField.getText().toString());
             suggestionOverlay.animate().cancel();
             suggestionOverlay.setVisibility(View.VISIBLE);
-            suggestionOverlay.setAlpha(0f);
-            suggestionOverlay.animate().alpha(1f).setDuration(200).setInterpolator(Ui.EMPHASIZED).start();
+            if ("robolectric".equals(android.os.Build.FINGERPRINT)) {
+                suggestionOverlay.setAlpha(1f);
+            } else {
+                suggestionOverlay.setAlpha(0f);
+                suggestionOverlay.animate().alpha(1f).setDuration(200).setInterpolator(Ui.EMPHASIZED).start();
+            }
         } else {
             suggestionOverlay.animate().cancel();
-            suggestionOverlay.animate().alpha(0f).setDuration(160).setInterpolator(Ui.EMPHASIZED)
-                    .withEndAction(() -> suggestionOverlay.setVisibility(View.GONE)).start();
+            if ("robolectric".equals(android.os.Build.FINGERPRINT)) {
+                suggestionOverlay.setVisibility(View.GONE);
+            } else {
+                suggestionOverlay.animate().alpha(0f).setDuration(160).setInterpolator(Ui.EMPHASIZED)
+                        .withEndAction(() -> suggestionOverlay.setVisibility(View.GONE)).start();
+            }
         }
+    }
+
+    void applyPageZoom(int percent) {
+        int clamped = Math.max(75, Math.min(150, percent));
+        BrowserStore.pageZoomPercent = clamped;
+        BrowserStore.save(this);
+        TabManager.Tab t = tabs.activeTab();
+        if (t != null && t.webView != null) {
+            t.webView.getSettings().setTextZoom(clamped);
+        }
+    }
+
+    void toggleHideDistractions() {
+        TabManager.Tab t = tabs.activeTab();
+        if (t == null || t.webView == null || t.isStartPage()) {
+            Toast.makeText(this, "방해 요소를 가릴 웹페이지가 없습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String js = "(function(){"
+                + "if(window.__auroraDistract){window.__auroraDistract=false;location.reload();return;}"
+                + "window.__auroraDistract=true;"
+                + "var sel='[class*=\"cookie\"],[id*=\"cookie\"],[class*=\"consent\"],[id*=\"consent\"],[class*=\"banner\"],[class*=\"modal\"],[class*=\"popup\"],aside,[aria-label*=\"advertisement\"]';"
+                + "var els=document.querySelectorAll(sel),cnt=0;"
+                + "for(var i=0;i<els.length&&cnt<60;i++){var r=els[i].getBoundingClientRect();"
+                + "  if(r.height<window.innerHeight*0.75){els[i].style.display='none';cnt++;}}"
+                + "})();";
+        try { t.webView.evaluateJavascript(js, null); } catch (Throwable ignored) {}
+        Toast.makeText(this, "방해 요소 가리기를 적용했습니다.", Toast.LENGTH_SHORT).show();
     }
     @Override public void onSwipeTabDelta(int delta) {
         int cur = tabs.activeIndex();
@@ -649,22 +718,54 @@ public final class MainActivity extends Activity implements TabManager.Listener,
         if (tabs.activeTab().webView != null) tabs.activeTab().webView.clearMatches();
     }
 
-    // ---- Address Suggestions Overlay ----
+    // ---- Address Suggestions Floating Glass Dropdown (Video 2 anchored style) ----
     private void buildSuggestionOverlay() {
         suggestionOverlay = new FrameLayout(this);
-        suggestionOverlay.setBackgroundColor(Ui.alpha(Ui.bg(), 0.94f));
+        suggestionOverlay.setBackgroundColor(Ui.isDarkSurface() ? 0x48000000 : 0x24000000);
         suggestionOverlay.setVisibility(View.GONE);
         suggestionOverlay.setOnClickListener(v -> safariBar.setEditing(false));
+
+        suggestionCard = new LinearLayout(this);
+        suggestionCard.setOrientation(LinearLayout.VERTICAL);
+        suggestionCard.setBackground(Ui.roundStroke(Ui.sheetTint(), Ui.glassStroke(), 1f, 24));
+        suggestionCard.setElevation(Ui.dpf(16));
+        suggestionCard.setClipToOutline(true);
+        suggestionCard.setOnClickListener(v -> {}); // keep taps inside dropdown
+
         ScrollView sv = new ScrollView(this);
-        sv.setPadding(Ui.dp(16), Ui.statusInset + Ui.dp(68), Ui.dp(16), Ui.dp(120));
+        sv.setVerticalScrollBarEnabled(false);
         suggestionList = new LinearLayout(this);
         suggestionList.setOrientation(LinearLayout.VERTICAL);
+        suggestionList.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(10));
         sv.addView(suggestionList, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        suggestionOverlay.addView(sv, match());
+        suggestionCard.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        suggestionOverlay.addView(suggestionCard, clp);
+    }
+
+    private void positionSuggestionCard() {
+        if (suggestionOverlay == null || suggestionCard == null) return;
+        suggestionOverlay.setBackgroundColor(Ui.isDarkSurface() ? 0x62080A10 : 0x70E8ECF4);
+        suggestionCard.setBackground(Ui.roundStroke(Ui.isDarkSurface() ? 0xEE1A1C24 : 0xF5FFFFFF, Ui.glassStroke(), 1f, 24));
+        FrameLayout.LayoutParams clp = (FrameLayout.LayoutParams) suggestionCard.getLayoutParams();
+        boolean wide = Ui.isWide();
+        if (wide) {
+            clp.width = Math.min(Ui.dp(560), Math.max(Ui.dp(320), Ui.screenW - Ui.dp(48)));
+            clp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            clp.topMargin = Math.max(Ui.statusInset, Ui.dp(10)) + Ui.dp(60);
+            clp.leftMargin = 0; clp.rightMargin = 0;
+        } else {
+            clp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            clp.gravity = Gravity.TOP;
+            clp.topMargin = Math.max(Ui.statusInset, Ui.dp(18)) + Ui.dp(16);
+            clp.leftMargin = Ui.dp(14); clp.rightMargin = Ui.dp(14);
+        }
+        suggestionCard.setLayoutParams(clp);
     }
 
     private void populateSuggestions(String query) {
-        suggestionOverlay.setBackgroundColor(Ui.alpha(Ui.bg(), 0.95f));
+        positionSuggestionCard();
         suggestionList.removeAllViews();
         String q = query == null ? "" : query.trim();
 
@@ -674,45 +775,78 @@ public final class MainActivity extends Activity implements TabManager.Listener,
                 CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
                 if (cs != null && cs.length() > 0 && q.isEmpty()) {
                     String clip = cs.toString().trim();
-                    addSuggestionRow("붙여넣기 및 이동", clip, () -> { safariBar.setEditing(false); tabs.loadInput(clip); });
+                    addSuggestionRow("클립보드에서 이동", clip, "https://" + clip, 0xFF0A84FF, Icons.SEARCH,
+                            () -> { safariBar.setEditing(false); tabs.loadInput(clip); });
                 }
             }
         } catch (Throwable ignored) {}
-
-        if (!q.isEmpty()) {
-            addSuggestionRow(Ui.searchEngineName(Ui.searchEngine) + " 검색", q, () -> {
-                safariBar.setEditing(false);
-                tabs.loadUrl(tabs.activeTab(), Ui.buildSearchUrl(q));
-            });
-        }
 
         String ql = q.toLowerCase(Locale.ROOT);
         int shown = 0;
         for (BrowserStore.Bookmark b : BrowserStore.bookmarks) {
             if (ql.isEmpty() || b.title.toLowerCase(Locale.ROOT).contains(ql) || b.url.toLowerCase(Locale.ROOT).contains(ql)) {
-                addSuggestionRow(b.title, b.url, () -> { safariBar.setEditing(false); tabs.loadUrl(tabs.activeTab(), b.url); });
-                if (++shown >= 5) break;
+                addSuggestionRow(b.title, BrowserStore.domainOf(b.url), b.url, b.color, Icons.STAR,
+                        () -> { safariBar.setEditing(false); tabs.loadUrl(tabs.activeTab(), b.url); });
+                if (++shown >= 4) break;
             }
         }
         for (BrowserStore.HistoryItem h : BrowserStore.history) {
             if (ql.isEmpty() || h.title.toLowerCase(Locale.ROOT).contains(ql) || h.url.toLowerCase(Locale.ROOT).contains(ql)) {
-                addSuggestionRow(h.title, h.url, () -> { safariBar.setEditing(false); tabs.loadUrl(tabs.activeTab(), h.url); });
-                if (++shown >= 10) break;
+                addSuggestionRow(h.title, BrowserStore.domainOf(h.url), h.url, Ui.activeAccent(), Icons.HISTORY,
+                        () -> { safariBar.setEditing(false); tabs.loadUrl(tabs.activeTab(), h.url); });
+                if (++shown >= 7) break;
             }
+        }
+
+        if (!q.isEmpty()) {
+            View div = new View(this);
+            div.setBackgroundColor(Ui.sep());
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(0.5f)));
+            dlp.setMargins(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+            suggestionList.addView(div, dlp);
+
+            TextView hdr = Ui.text(this, Ui.searchEngineName(Ui.searchEngine) + " 제안", 12f, Ui.semibold, Ui.text2());
+            hdr.setPadding(Ui.dp(14), Ui.dp(2), Ui.dp(14), Ui.dp(4));
+            suggestionList.addView(hdr);
+
+            addSuggestionRow(q, Ui.searchEngineName(Ui.searchEngine) + "에서 검색", null, Ui.activeAccent(), Icons.SEARCH, () -> {
+                safariBar.setEditing(false);
+                tabs.loadUrl(tabs.activeTab(), Ui.buildSearchUrl(q));
+            });
         }
     }
 
-    private void addSuggestionRow(String title, String sub, Runnable action) {
+    private void addSuggestionRow(String title, String sub, String siteUrl, int tint, int fallbackIcon, Runnable action) {
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(Ui.dp(14), Ui.dp(11), Ui.dp(14), Ui.dp(11));
-        row.setBackground(Ui.round(Ui.alpha(Ui.card(), 0.90f), 14));
-        row.addView(Ui.text(this, title, 14.5f, Ui.semibold, Ui.text()));
-        row.addView(Ui.text(this, sub, 12f, Ui.regular, Ui.text2()));
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(12), Ui.dp(9));
+
+        View badge = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                if (siteUrl != null) {
+                    Icons.drawSiteBadge(c, siteUrl, title, tint, getWidth(), getHeight());
+                } else {
+                    Icons.draw(c, fallbackIcon == 0 ? Icons.SEARCH : fallbackIcon,
+                            getWidth() / 2f, getHeight() / 2f, Ui.dpf(17), Ui.text2());
+                }
+            }
+        };
+        row.addView(badge, new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(12), 0, 0, 0);
+        TextView t1 = Ui.text(this, title, 14.5f, Ui.semibold, Ui.text());
+        t1.setMaxLines(1); t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(t1);
+        TextView t2 = Ui.text(this, sub, 12f, Ui.regular, Ui.text2());
+        t2.setMaxLines(1); t2.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(t2);
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = Ui.dp(6);
-        suggestionList.addView(row, lp);
+        Ui.press(row, 0.97f);
+        suggestionList.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     // ---- Cloud Account Sync (SAF) ----

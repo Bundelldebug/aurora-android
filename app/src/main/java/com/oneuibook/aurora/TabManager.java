@@ -706,12 +706,13 @@ final class TabManager {
         try { wv.evaluateJavascript(buildFloatingClearanceJs(barDp), null); } catch (Throwable ignored) {}
     }
 
-    private void applyTabSettings(Tab t) {
-        if (t.webView == null) return;
+    void applyTabSettings(Tab t) {
+        if (t == null || t.webView == null) return;
         WebSettings s = t.webView.getSettings();
         s.setUserAgentString(t.desktopMode ? desktopUa : mobileUa);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
+        s.setTextZoom(BrowserStore.pageZoomPercent);
     }
 
     /** Hardens intent:// and external scheme launches against component hijacking, URI-grant leaks, and file/content traversal. */

@@ -63,6 +63,7 @@ final class BrowserStore {
 
     static final List<Bookmark> bookmarks = new ArrayList<>();
     static final List<Bookmark> readingList = new ArrayList<>();
+    static final List<Bookmark> recentlyClosed = new ArrayList<>();
     static final List<HistoryItem> history = new ArrayList<>();
     static final List<WebAppItem> webApps = new ArrayList<>();
     static final Set<String> desktopHosts = new HashSet<>();
@@ -72,6 +73,8 @@ final class BrowserStore {
     static int blockedTrackers;
     static String lastSyncInfo = "";
     static String syncUri = "";
+    static boolean syncBannerDismissed;
+    static int pageZoomPercent = 100;
     private static boolean loaded;
 
     private static SharedPreferences sp(Context c) {
@@ -85,6 +88,8 @@ final class BrowserStore {
         blockedTrackers = p.getInt("blocked_trackers", 0);
         lastSyncInfo = p.getString("last_sync_info", "");
         syncUri = p.getString("sync_uri", "");
+        syncBannerDismissed = p.getBoolean("sync_banner_dismissed", false);
+        pageZoomPercent = Math.max(75, Math.min(150, p.getInt("page_zoom", 100)));
 
         bookmarks.clear();
         String bmRaw = p.getString("bookmarks", null);
@@ -101,6 +106,12 @@ final class BrowserStore {
         try {
             JSONArray a = new JSONArray(p.getString("reading_list", "[]"));
             for (int i = 0; i < a.length(); i++) readingList.add(Bookmark.fromJson(a.getJSONObject(i)));
+        } catch (Exception ignored) {}
+
+        recentlyClosed.clear();
+        try {
+            JSONArray a = new JSONArray(p.getString("recently_closed", "[]"));
+            for (int i = 0; i < a.length(); i++) recentlyClosed.add(Bookmark.fromJson(a.getJSONObject(i)));
         } catch (Exception ignored) {}
 
         history.clear();
@@ -149,6 +160,8 @@ final class BrowserStore {
             for (Bookmark x : bookmarks) b.put(x.toJson());
             JSONArray r = new JSONArray();
             for (Bookmark x : readingList) r.put(x.toJson());
+            JSONArray rc = new JSONArray();
+            for (int i = 0; i < Math.min(recentlyClosed.size(), 8); i++) rc.put(recentlyClosed.get(i).toJson());
             JSONArray h = new JSONArray();
             for (int i = 0; i < Math.min(history.size(), 250); i++) h.put(history.get(i).toJson());
             JSONArray w = new JSONArray();
@@ -157,6 +170,7 @@ final class BrowserStore {
             sp(c).edit()
                     .putString("bookmarks", b.toString())
                     .putString("reading_list", r.toString())
+                    .putString("recently_closed", rc.toString())
                     .putString("history", h.toString())
                     .putString("webapps", w.toString())
                     .putStringSet("desktop_hosts", new HashSet<>(desktopHosts))
@@ -166,8 +180,27 @@ final class BrowserStore {
                     .putInt("blocked_trackers", blockedTrackers)
                     .putString("last_sync_info", lastSyncInfo)
                     .putString("sync_uri", syncUri)
+                    .putBoolean("sync_banner_dismissed", syncBannerDismissed)
+                    .putInt("page_zoom", pageZoomPercent)
                     .apply();
+            try { AuroraWidget.refreshAll(c); } catch (Throwable ignored) {}
         } catch (Exception ignored) {}
+    }
+
+    static void recordClosedTab(Context c, String title, String url) {
+        if (url == null || url.isEmpty() || !url.startsWith("http")) return;
+        for (int i = 0; i < recentlyClosed.size(); i++) {
+            if (url.equals(recentlyClosed.get(i).url)) {
+                recentlyClosed.remove(i);
+                break;
+            }
+        }
+        String cleanTitle = (title == null || title.trim().isEmpty()) ? domainOf(url) : title.trim();
+        int[] palette = {0xFF0A84FF, 0xFF30D158, 0xFFFF9F0A, 0xFFBF5AF2, 0xFFFF375F, 0xFF64D2FF};
+        int col = palette[Math.abs(url.hashCode()) % palette.length];
+        recentlyClosed.add(0, new Bookmark(cleanTitle, url, col));
+        while (recentlyClosed.size() > 8) recentlyClosed.remove(recentlyClosed.size() - 1);
+        save(c);
     }
 
     static void recordHistory(Context c, String title, String url) {

@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Overhauled iOS 26 / iPadOS 26 Safari Start Page (Prism-grade restraint, zero AI clutter):
+ * Aurora Start Page (minimal Liquid Glass cards):
  * - Supports 6 curated wallpapers + custom photo wallpaper from device gallery (persisted to filesDir/start_bg.jpg).
  * - Customizable sections: Favorites (with quick '+' add), Frequently Visited strip, compact Privacy/VPN bar,
  *   Web Apps, and Reading List.
@@ -209,21 +209,56 @@ final class StartPageView extends ScrollView {
         Context c = getContext();
         int curW = getWidth() > 0 ? getWidth() : Ui.screenW;
         boolean wide = (curW / Ui.density) >= 600f;
-        int cols = wide ? 6 : 4;
+        int cols = wide ? 7 : 4;
         boolean showFav = Ui.prefs(c).getBoolean("sp_favorites", true);
         boolean showFreq = Ui.prefs(c).getBoolean("sp_frequent", true);
         boolean showPriv = Ui.prefs(c).getBoolean("sp_privacy", true);
         boolean showRead = Ui.prefs(c).getBoolean("sp_reading", true);
 
         LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) body.getLayoutParams();
-        blp.width = wide ? Math.min(curW - Ui.dp(48), Ui.dp(740)) : ViewGroup.LayoutParams.MATCH_PARENT;
+        blp.width = wide ? Math.min(curW - Ui.dp(48), Ui.dp(760)) : ViewGroup.LayoutParams.MATCH_PARENT;
         body.setLayoutParams(blp);
 
         int safeTop = Math.max(Ui.statusInset, Ui.dp(20));
-        int topPad = wide ? (safeTop + Ui.dp(116)) : (safeTop + Ui.dp(Ui.layoutMode == 2 ? 78 : 26));
+        int topPad = wide ? (safeTop + Ui.dp(76)) : (safeTop + Ui.dp(Ui.layoutMode == 2 ? 78 : 22));
         int botPad = wide ? (Math.max(Ui.navInset, Ui.dp(16)) + Ui.dp(48)) : (Math.max(Ui.navInset, Ui.dp(12)) + Ui.dp(116));
-        int hPad = wide ? Ui.dp(12) : Ui.dp(20);
-        body.setPadding(hPad, topPad, hPad, botPad);
+        int hPad = wide ? Ui.dp(12) : Ui.dp(18);
+        int rightPad = (!wide && Ui.layoutMode == 0) ? Ui.dp(66) : hPad;
+        body.setPadding(hPad, topPad, rightPad, botPad);
+
+        // Dismissible Aurora Sync Card (matches Safari Start Page Video 1 & 2)
+        if (!Ui.privateTheme && BrowserStore.syncUri.isEmpty() && !BrowserStore.syncBannerDismissed) {
+            LinearLayout syncCard = glassCard(c);
+            syncCard.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(14), Ui.dp(14));
+            LinearLayout sh = new LinearLayout(c);
+            sh.setOrientation(LinearLayout.HORIZONTAL);
+            sh.setGravity(Gravity.CENTER_VERTICAL);
+            TextView st = Ui.text(c, "모든 기기에서 오로라 동기화", 15f, Ui.bold, Ui.text());
+            sh.addView(st, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView dismissBtn = Ui.text(c, "×", 16f, Ui.bold, Ui.text2());
+            dismissBtn.setPadding(Ui.dp(8), 0, Ui.dp(4), 0);
+            dismissBtn.setOnClickListener(v -> {
+                BrowserStore.syncBannerDismissed = true;
+                BrowserStore.save(c);
+                rebuild();
+            });
+            sh.addView(dismissBtn);
+            syncCard.addView(sh);
+
+            TextView sd = Ui.text(c, "로그인된 다른 기기와 즐겨찾기, 북마크 및 탭을 동기화할 수 있습니다.", 12.5f, Ui.regular, Ui.text2());
+            sd.setPadding(0, Ui.dp(4), 0, Ui.dp(10));
+            syncCard.addView(sd);
+
+            LinearLayout btnRow = new LinearLayout(c);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            TextView onBtn = Ui.text(c, "동기화 켜기", 13f, Ui.semibold, 0xFFFFFFFF);
+            onBtn.setPadding(Ui.dp(16), Ui.dp(7), Ui.dp(16), Ui.dp(7));
+            onBtn.setBackground(Ui.round(0xFF007AFF, 100));
+            onBtn.setOnClickListener(v -> listener.onOpenSync());
+            btnRow.addView(onBtn);
+            syncCard.addView(btnRow);
+            body.addView(syncCard, cardLp(10));
+        }
 
         // Safari Private Browsing card
         if (Ui.privateTheme) {
@@ -447,6 +482,50 @@ final class StartPageView extends ScrollView {
                 if (i + 1 < limit) rlCard.addView(divider(c));
             }
             body.addView(rlCard, cardLp(10));
+        }
+
+        // 5b. 최근에 닫은 탭 (Video 2 Start Page)
+        if (!Ui.privateTheme && !BrowserStore.recentlyClosed.isEmpty()) {
+            body.addView(sectionHeader(c, "최근에 닫은 탭", null, null));
+            int limit = Math.min(4, BrowserStore.recentlyClosed.size());
+            for (int rowStart = 0; rowStart < limit; rowStart += 2) {
+                LinearLayout row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int col = 0; col < 2; col++) {
+                    int idx = rowStart + col;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (col > 0) lp.leftMargin = Ui.dp(10);
+                    if (idx < limit) {
+                        final BrowserStore.Bookmark rc = BrowserStore.recentlyClosed.get(idx);
+                        LinearLayout pill = glassCard(c);
+                        pill.setOrientation(LinearLayout.HORIZONTAL);
+                        pill.setGravity(Gravity.CENTER_VERTICAL);
+                        pill.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+                        View ic = new View(c) {
+                            @Override protected void onDraw(Canvas canvas) {
+                                Icons.drawSiteBadge(canvas, rc.url, rc.title, rc.color, getWidth(), getHeight());
+                            }
+                        };
+                        pill.addView(ic, new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28)));
+                        LinearLayout colTxt = new LinearLayout(c);
+                        colTxt.setOrientation(LinearLayout.VERTICAL);
+                        colTxt.setPadding(Ui.dp(9), 0, 0, 0);
+                        TextView t1 = Ui.text(c, rc.title, 13f, Ui.semibold, Ui.text());
+                        t1.setMaxLines(1); t1.setEllipsize(TextUtils.TruncateAt.END);
+                        colTxt.addView(t1);
+                        TextView t2 = Ui.text(c, BrowserStore.domainOf(rc.url), 11f, Ui.regular, Ui.text2());
+                        t2.setMaxLines(1); t2.setEllipsize(TextUtils.TruncateAt.END);
+                        colTxt.addView(t2);
+                        pill.addView(colTxt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        pill.setOnClickListener(v -> listener.onOpenUrl(rc.url));
+                        Ui.press(pill, 0.96f);
+                        row.addView(pill, lp);
+                    } else {
+                        row.addView(new View(c), lp);
+                    }
+                }
+                body.addView(row, cardLp(10));
+            }
         }
 
         // 6. Safari-authentic bottom '편집' frosted pill (opens Start Page & Wallpaper Customizer)
