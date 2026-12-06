@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.oneuibook.aurora"
-    android:versionCode="10"
-    android:versionName="9.5 A1A1">
+    android:versionCode="11"
+    android:versionName="9.5 A1A2">
 
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35" />
 
@@ -76,16 +76,41 @@
             </intent-filter>
         </activity>
 
-        <!-- Clear Liquid Glass Home-Screen Widget -->
+        <!-- Style-Aware Multi-Size Home-Screen Widgets -->
         <receiver
             android:name=".AuroraWidget"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_aurora_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/aurora_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".AuroraWidget$SearchBar"
+            android:exported="true"
+            android:label="@string/widget_aurora_search_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aurora_widget_search" />
+        </receiver>
+
+        <receiver
+            android:name=".AuroraWidget$Compact"
+            android:exported="true"
+            android:label="@string/widget_aurora_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aurora_widget_compact" />
         </receiver>
     </application>
 </manifest>

@@ -6,4 +6,7 @@
     <string name="normal_tabs">탭</string>
     <string name="done">완료</string>
     <string name="widget_aurora_desc">오로라 빠른 검색 및 즐겨찾기 위젯</string>
+    <string name="widget_aurora_name">오로라 · 검색 &amp; 즐겨찾기 (4×2)</string>
+    <string name="widget_aurora_search_name">오로라 · 빠른 검색바 (4×1)</string>
+    <string name="widget_aurora_compact_name">오로라 · 프라이버시 실드 (2×2)</string>
 </resources>

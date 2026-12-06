@@ -1298,10 +1298,24 @@ final class GlassSheet extends FrameLayout {
         grp.addView(div(c));
         grp.addView(iosMenuRow(c, "보안 및 VPN", Icons.VPN, SecurityGuard.vpnLabel(Ui.vpnProvider), v -> showSecurityVpnSheet(act)));
         grp.addView(div(c));
-        grp.addView(toggleRow(c, "리퀴드 글래스", Ui.liquidGlass, on -> {
-            Ui.liquidGlass = on;
+        grp.addView(iosMenuRow(c, "UI 스타일", Icons.EDIT, Ui.styleName(), v -> {
+            Ui.uiStyle = "a".equals(Ui.uiStyle) ? "g" : ("g".equals(Ui.uiStyle) ? "google" : "a");
+            Ui.eStyle = "google".equals(Ui.uiStyle);
+            Ui.liquidGlass = "a".equals(Ui.uiStyle);
             Ui.savePrefs(c);
+            Ui.init(c);
             act.applyUiSettings();
+            AuroraWidget.refreshAll(c);
+            showSettingsSheet(act);
+        }));
+        grp.addView(div(c));
+        grp.addView(iosMenuRow(c, "테마", Icons.SETTINGS, Ui.themeName(), v -> {
+            Ui.themeMode = "system".equals(Ui.themeMode) ? "dark" : ("dark".equals(Ui.themeMode) ? "light" : "system");
+            Ui.savePrefs(c);
+            Ui.init(c);
+            act.applyUiSettings();
+            AuroraWidget.refreshAll(c);
+            showSettingsSheet(act);
         }));
         grp.addView(div(c));
         grp.addView(toggleRow(c, "추적기 및 광고 차단", Ui.adBlock, on -> {

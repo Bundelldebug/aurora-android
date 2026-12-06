@@ -38,6 +38,8 @@ import java.util.Map;
 final class StartPageView extends ScrollView {
     interface Listener {
         void onOpenUrl(String url);
+        void onStartSearch();
+        void onNewPrivateTab();
         void onOpenSecurityVpn();
         void onOpenExtensions();
         void onOpenSync();
@@ -189,13 +191,26 @@ final class StartPageView extends ScrollView {
                 c.drawRect(0, 0, W, H, bgPaint);
                 bgPaint.setShader(null);
             } else if (Ui.dark) {
-                int[] pal = DARK_PALETTES[Math.abs(wallpaperIdx) % DARK_PALETTES.length];
+                int[] pal = Ui.eStyle
+                        ? new int[]{0xFF141B2D, 0xFF111318, 0xFF0E1015}
+                        : DARK_PALETTES[Math.abs(wallpaperIdx) % DARK_PALETTES.length];
                 bgPaint.setShader(new LinearGradient(0, 0, W * 0.45f, H, pal, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, W, H, bgPaint);
+                // Ambient top aurora glow
+                int glow = Ui.eStyle ? 0x26A8C7FA : 0x2438BDF8;
+                bgPaint.setShader(new RadialGradient(W * 0.5f, H * 0.08f, Math.max(W, H) * 0.55f,
+                        new int[]{glow, 0x00000000}, null, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, W, H, bgPaint);
                 bgPaint.setShader(null);
             } else {
-                int[] pal = LIGHT_PALETTES[Math.abs(wallpaperIdx) % LIGHT_PALETTES.length];
+                int[] pal = Ui.eStyle
+                        ? new int[]{0xFFEFF4FF, 0xFFF8F9FA, 0xFFFFFFFF}
+                        : LIGHT_PALETTES[Math.abs(wallpaperIdx) % LIGHT_PALETTES.length];
                 bgPaint.setShader(new LinearGradient(0, 0, W * 0.45f, H, pal, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, W, H, bgPaint);
+                int glow = Ui.eStyle ? 0x1A1A73E8 : 0x180A84FF;
+                bgPaint.setShader(new RadialGradient(W * 0.5f, H * 0.06f, Math.max(W, H) * 0.50f,
+                        new int[]{glow, 0x00000000}, null, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, W, H, bgPaint);
                 bgPaint.setShader(null);
             }
@@ -225,6 +240,106 @@ final class StartPageView extends ScrollView {
         int hPad = wide ? Ui.dp(12) : Ui.dp(18);
         int rightPad = (!wide && Ui.layoutMode == 0) ? Ui.dp(66) : hPad;
         body.setPadding(hPad, topPad, rightPad, botPad);
+
+        // 0. Full-Redesign Aurora Hero Header + Inline Quick-Search Pill + Action Strip
+        LinearLayout hero = new LinearLayout(c);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(Ui.dp(2), Ui.dp(4), Ui.dp(2), Ui.dp(14));
+
+        LinearLayout brandRow = new LinearLayout(c);
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titleCol = new LinearLayout(c);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = Ui.text(c, Ui.privateTheme ? "비밀 브라우징" : "Aurora", 28f, Ui.bold, startFg());
+        brand.setLetterSpacing(-0.03f);
+        titleCol.addView(brand);
+        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        String greet = Ui.privateTheme ? "기록이 남지 않는 프라이빗 세션"
+                : (hr < 12 ? "좋은 아침이에요 · 빠르고 안전한 웹 탐색"
+                : (hr < 18 ? "오후의 웹 탐색 · 추적기 차단 활성화됨"
+                : "편안한 저녁이에요 · 다크 최적화 브라우징"));
+        TextView greetTv = Ui.text(c, greet, 12.5f, Ui.medium, startFg2());
+        greetTv.setPadding(0, Ui.dp(2), 0, 0);
+        titleCol.addView(greetTv);
+        brandRow.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView setPill = Ui.text(c, "설정", 12.5f, Ui.semibold, Ui.activeAccent());
+        setPill.setPadding(Ui.dp(13), Ui.dp(7), Ui.dp(13), Ui.dp(7));
+        setPill.setBackground(Ui.roundStroke(Ui.alpha(Ui.activeAccent(), Ui.isDarkSurface() ? 0.18f : 0.12f),
+                Ui.alpha(Ui.activeAccent(), 0.30f), 0.8f, 100));
+        setPill.setOnClickListener(v -> listener.onOpenSettings());
+        Ui.press(setPill, 0.93f);
+        brandRow.addView(setPill);
+        hero.addView(brandRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Direct Inline Search Pill
+        LinearLayout searchPill = glassCard(c);
+        searchPill.setOrientation(LinearLayout.HORIZONTAL);
+        searchPill.setGravity(Gravity.CENTER_VERTICAL);
+        searchPill.setPadding(Ui.dp(16), Ui.dp(13), Ui.dp(14), Ui.dp(13));
+        View sIc = new View(c) {
+            @Override protected void onDraw(Canvas canvas) {
+                Icons.draw(canvas, Icons.SEARCH, getWidth() / 2f, getHeight() / 2f, Ui.dpf(18), Ui.activeAccent());
+            }
+        };
+        searchPill.addView(sIc, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+        TextView sHint = Ui.text(c, Ui.searchEngineName(Ui.searchEngine) + " 검색 또는 주소 입력", 14.5f, Ui.medium, Ui.text2());
+        sHint.setPadding(Ui.dp(10), 0, 0, 0);
+        searchPill.addView(sHint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView shieldPill = Ui.text(c, Ui.adBlock ? "실드 ON" : "실드 OFF", 11f, Ui.bold, Ui.adBlock ? 0xFF34C759 : Ui.text2());
+        shieldPill.setPadding(Ui.dp(9), Ui.dp(4), Ui.dp(9), Ui.dp(4));
+        shieldPill.setBackground(Ui.round(Ui.alpha(Ui.adBlock ? 0xFF34C759 : Ui.text2(), 0.16f), 100));
+        searchPill.addView(shieldPill);
+        searchPill.setOnClickListener(v -> listener.onStartSearch());
+        Ui.press(searchPill, 0.97f);
+        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        splp.topMargin = Ui.dp(14);
+        hero.addView(searchPill, splp);
+
+        // Quick Action Pills Strip
+        HorizontalScrollView actScroll = new HorizontalScrollView(c);
+        actScroll.setHorizontalScrollBarEnabled(false);
+        actScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+        LinearLayout actRow = new LinearLayout(c);
+        actRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] actLabels = {Ui.privateTheme ? "일반 탭" : "비밀 탭", "보안 · VPN", "확장 프로그램", "동기화", "배경 편집"};
+        int[] actIcons = {Icons.PRIVATE, Icons.SHIELD, Icons.PUZZLE, Icons.CLOUD, Icons.EDIT};
+        Runnable[] actRuns = {
+                listener::onNewPrivateTab,
+                listener::onOpenSecurityVpn,
+                listener::onOpenExtensions,
+                listener::onOpenSync,
+                listener::onEditStartPage
+        };
+        for (int i = 0; i < actLabels.length; i++) {
+            final int fi = i;
+            LinearLayout chip = glassCard(c);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(13), Ui.dp(8));
+            View ic = new View(c) {
+                @Override protected void onDraw(Canvas canvas) {
+                    Icons.draw(canvas, actIcons[fi], getWidth() / 2f, getHeight() / 2f, Ui.dpf(15), Ui.activeAccent());
+                }
+            };
+            chip.addView(ic, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
+            TextView tv = Ui.text(c, actLabels[i], 12.5f, Ui.semibold, Ui.text());
+            tv.setPadding(Ui.dp(6), 0, 0, 0);
+            chip.addView(tv);
+            chip.setOnClickListener(v -> actRuns[fi].run());
+            Ui.press(chip, 0.93f);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.leftMargin = Ui.dp(8);
+            actRow.addView(chip, clp);
+        }
+        actScroll.addView(actRow);
+        LinearLayout.LayoutParams aslp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        aslp.topMargin = Ui.dp(10);
+        hero.addView(actScroll, aslp);
+
+        body.addView(hero, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        staggerReveal(hero, 0);
 
         // Dismissible Aurora Sync Card (matches Safari Start Page Video 1 & 2)
         if (!Ui.privateTheme && BrowserStore.syncUri.isEmpty() && !BrowserStore.syncBannerDismissed) {
@@ -598,11 +713,23 @@ final class StartPageView extends ScrollView {
     private LinearLayout glassCard(Context c) {
         LinearLayout ll = new LinearLayout(c);
         ll.setOrientation(LinearLayout.VERTICAL);
+        float radius = Ui.eStyle ? 26f : 20f;
         ll.setBackground(Ui.roundStroke(
-                Ui.alpha(Ui.card(), showingPhotoBg() ? 0.86f : (Ui.isDarkSurface() ? 0.78f : 0.84f)),
-                Ui.glassStroke(), 0.7f, 20));
+                Ui.alpha(Ui.card(), Ui.eStyle ? 0.96f : (showingPhotoBg() ? 0.86f : (Ui.isDarkSurface() ? 0.78f : 0.84f))),
+                Ui.glassStroke(), Ui.eStyle ? 0.9f : 0.7f, radius));
         ll.setClipToOutline(true);
         return ll;
+    }
+
+    private static void staggerReveal(View v, int idx) {
+        if (v == null || "robolectric".equals(android.os.Build.FINGERPRINT)) return;
+        v.setAlpha(0f);
+        v.setTranslationY(Ui.dpf(14));
+        v.animate().alpha(1f).translationY(0f)
+                .setStartDelay(Math.min(idx * 35L, 180L))
+                .setDuration(280)
+                .setInterpolator(Ui.EMPHASIZED)
+                .start();
     }
 
     private LinearLayout.LayoutParams cardLp(int botDp) {

@@ -38,6 +38,9 @@ final class Ui {
     static String translateLang = "ko";
     static boolean autoTranslate = false;
     static boolean liquidGlass = true; // true = Prism-unified Liquid Glass, false = Frost Blur
+    static String uiStyle = "a";       // "a" = 글래스, "g" = 프로스트, "google" = 안드로이드 스타일
+    static boolean eStyle = false;
+    static String themeMode = "system";// "system", "light", "dark"
     static float glassTransparency = 0.5f; // matches Prism Ui.glassT default (0.5f)
     static boolean desktopDefault = false;
     static int accent = 0xFF0A84FF; // vibrant sapphire-cyan accent
@@ -61,10 +64,17 @@ final class Ui {
         scaledDensity = dm.scaledDensity > 0 ? dm.scaledDensity : density;
         screenW = dm.widthPixels > 0 ? dm.widthPixels : 1080;
         screenH = dm.heightPixels > 0 ? dm.heightPixels : 2400;
-        int nm = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        dark = nm == Configuration.UI_MODE_NIGHT_YES;
-
         SharedPreferences p = prefs(c);
+        uiStyle = p.getString("ui_style", p.getBoolean("liquid_glass", true) ? "a" : "g");
+        eStyle = "google".equals(uiStyle);
+        liquidGlass = "a".equals(uiStyle);
+        themeMode = p.getString("theme_mode", "system");
+        int nm = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if ("dark".equals(themeMode)) dark = true;
+        else if ("light".equals(themeMode)) dark = false;
+        else if (eStyle) dark = true;
+        else dark = nm == Configuration.UI_MODE_NIGHT_YES;
+
         layoutMode = p.getInt("layout_mode", 0);
         searchEngine = p.getInt("search_engine", 0);
         adBlock = p.getBoolean("ad_block", true);
@@ -73,10 +83,37 @@ final class Ui {
         vpnProvider = p.getString("vpn_provider", "nordvpn");
         translateLang = p.getString("translate_lang", "ko");
         autoTranslate = p.getBoolean("auto_translate", false);
-        liquidGlass = p.getBoolean("liquid_glass", true);
         glassTransparency = p.getFloat("glass_t", 0.5f);
         desktopDefault = p.getBoolean("desktop_default", false);
-        accent = p.getInt("accent", 0xFF0A84FF);
+        accent = eStyle ? (dark ? 0xFFA8C7FA : 0xFF1A73E8) : p.getInt("accent", 0xFF0A84FF);
+        if (eStyle) {
+            try {
+                Typeface g = Typeface.create("google-sans-flex", Typeface.NORMAL);
+                if (g != null && !g.equals(Typeface.DEFAULT)) {
+                    regular = Typeface.create(g, 400, false);
+                    medium = Typeface.create(g, 500, false);
+                    semibold = Typeface.create(g, 600, false);
+                    bold = Typeface.create(g, 700, false);
+                }
+            } catch (Throwable ignored) {}
+        } else {
+            regular = Typeface.create("sans-serif", Typeface.NORMAL);
+            medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            semibold = Typeface.create("sans-serif-medium", Typeface.BOLD);
+            bold = Typeface.create("sans-serif", Typeface.BOLD);
+        }
+    }
+
+    static String styleName() {
+        if ("google".equals(uiStyle)) return "안드로이드 스타일";
+        if ("g".equals(uiStyle)) return "G 스타일 (프로스트)";
+        return "A 스타일 (글래스)";
+    }
+
+    static String themeName() {
+        if ("dark".equals(themeMode)) return "다크";
+        if ("light".equals(themeMode)) return "라이트";
+        return "시스템 설정";
     }
 
     static boolean isWide() { return (screenW / density) >= 600f; }
@@ -93,6 +130,8 @@ final class Ui {
                 .putString("translate_lang", translateLang)
                 .putBoolean("auto_translate", autoTranslate)
                 .putBoolean("liquid_glass", liquidGlass)
+                .putString("ui_style", uiStyle)
+                .putString("theme_mode", themeMode)
                 .putFloat("glass_t", glassTransparency)
                 .putBoolean("desktop_default", desktopDefault)
                 .putInt("accent", accent)
@@ -125,19 +164,23 @@ final class Ui {
 
     static int bg() {
         if (privateTheme) return 0xFF14151C;
+        if (eStyle) return dark ? 0xFF111318 : 0xFFF8F9FA;
         return dark ? 0xFF0A0C12 : 0xFFF2F4F8;
     }
 
     static int card() {
         if (privateTheme) return 0xFF222430;
+        if (eStyle) return dark ? 0xFF1D2026 : 0xFFFFFFFF;
         return dark ? 0xFF1A1D26 : 0xFFFFFFFF;
     }
 
     static int text() {
+        if (eStyle) return isDarkSurface() ? 0xFFE3E7EE : 0xFF1A1C1E;
         return isDarkSurface() ? 0xFFF5F7FB : 0xFF111318;
     }
 
     static int text2() {
+        if (eStyle) return isDarkSurface() ? 0xFFA2ABB8 : 0xFF5F6368;
         return isDarkSurface() ? 0xFF9EA6B8 : 0xFF6B7280;
     }
 
