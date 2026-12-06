@@ -38,7 +38,7 @@ import java.util.Locale;
  * - Chrome Web Store CRX3 extensions, PWA installation, and Cloud Sync
  */
 public final class MainActivity extends Activity implements TabManager.Listener, SafariBar.Listener {
-    static final String VERSION = "9.5 A1A3";
+    static final String VERSION = "9.5 A1A4";
     private static final int REQ_FILE_CHOOSER = 7001, REQ_SYNC_CREATE = 7002, REQ_SYNC_OPEN = 7003, REQ_START_BG = 7004;
 
     FrameLayout root;
