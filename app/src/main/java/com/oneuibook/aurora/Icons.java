@@ -517,6 +517,10 @@ final class Icons {
             float r = h / 2f;
             float t = Ui.clamp(pos.value, 0f, 1f);
             float pr = Ui.clamp(press.value, 0f, 1f);
+            if (Ui.eStyle) {
+                M3Expressive.drawSwitch(c, w, h, t, pr);
+                return;
+            }
             int offTrack = Ui.isDarkSurface() ? 0xFF3A3D4A : 0xFFD5DAE4;
             int onTrack = Ui.privateTheme ? 0xFF8B5CF6 : 0xFF34C759;
             p.setStyle(Paint.Style.FILL);

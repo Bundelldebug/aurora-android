@@ -221,7 +221,7 @@ public class AuroraUiTest {
         ActivityController<MainActivity> ctrl = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity act = ctrl.get();
         assertEquals("오로라", act.getString(R.string.app_name));
-        assertEquals("9.5 A1A2", MainActivity.VERSION);
+        assertEquals("9.5 A1A3", MainActivity.VERSION);
         assertEquals(0, Ui.layoutMode);
         // True edge-to-edge WebView behind the floating bottom glass bar + dynamic CSS clearance!
         assertEquals(0, ((android.widget.FrameLayout.LayoutParams) act.webHost.getLayoutParams()).bottomMargin);

@@ -1380,6 +1380,7 @@ final class GlassSheet extends FrameLayout {
     }
 
     private LinearLayout groupBox(Context c) {
+        if (Ui.eStyle) return new M3Expressive.Segments(c);
         LinearLayout ll = new LinearLayout(c);
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setBackground(Ui.round(Ui.alpha(Ui.text(), Ui.isDarkSurface() ? 0.08f : 0.05f), 18));

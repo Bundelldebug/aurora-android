@@ -700,8 +700,9 @@ final class StartPageView extends ScrollView {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(4), Ui.dp(16), Ui.dp(4), Ui.dp(10));
-        row.addView(Ui.text(c, title, 18.5f, Ui.bold, startFg()),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView ht = Ui.text(c, title, 18.5f, Ui.bold, startFg());
+        M3Expressive.decorateTitle(ht);
+        row.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && click != null) {
             TextView a = Ui.text(c, action, 13.5f, Ui.semibold, showingPhotoBg() ? 0xFFFFFFFF : Ui.activeAccent());
             a.setOnClickListener(click);
@@ -711,12 +712,25 @@ final class StartPageView extends ScrollView {
     }
 
     private LinearLayout glassCard(Context c) {
+        if (Ui.eStyle) {
+            LinearLayout ll = new LinearLayout(c) {
+                private final android.graphics.RectF rf = new android.graphics.RectF();
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    rf.set(0, 0, getWidth(), getHeight());
+                    M3Expressive.rimLight(canvas, rf, Ui.dpf(26), M3Expressive.BLUE, Ui.dark ? 0.65f : 0.42f);
+                }
+            };
+            ll.setOrientation(LinearLayout.VERTICAL);
+            ll.setBackground(Ui.round(M3Expressive.surfaceContainer(), 26f));
+            ll.setClipToOutline(true);
+            return ll;
+        }
         LinearLayout ll = new LinearLayout(c);
         ll.setOrientation(LinearLayout.VERTICAL);
-        float radius = Ui.eStyle ? 26f : 20f;
         ll.setBackground(Ui.roundStroke(
-                Ui.alpha(Ui.card(), Ui.eStyle ? 0.96f : (showingPhotoBg() ? 0.86f : (Ui.isDarkSurface() ? 0.78f : 0.84f))),
-                Ui.glassStroke(), Ui.eStyle ? 0.9f : 0.7f, radius));
+                Ui.alpha(Ui.card(), showingPhotoBg() ? 0.86f : (Ui.isDarkSurface() ? 0.78f : 0.84f)),
+                Ui.glassStroke(), 0.7f, 20f));
         ll.setClipToOutline(true);
         return ll;
     }

@@ -200,6 +200,12 @@ final class AuroraGlass {
 
         void draw(Canvas canvas, View host, Backdrop backdrop) {
             if (alpha <= 0.005f || a.isEmpty()) return;
+            if (Ui.eStyle) {
+                M3Expressive.drawSurface(canvas, a, ra, alpha);
+                if (!b.isEmpty()) M3Expressive.drawSurface(canvas, b, rb, alpha);
+                if (!c.isEmpty()) M3Expressive.drawSurface(canvas, c, rc, alpha);
+                return;
+            }
             outline();
             if (shadowAlpha > 0f) {
                 fill.setColor(0x01FFFFFF);
